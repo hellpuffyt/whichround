@@ -14,11 +14,10 @@
       "id": "A-2",
       "prices_include_tax": false,
       "lines": [
-        { "quantity": 1, "unit_price": 1.00, "tax_rate": 20 },
-        { "quantity": 2, "unit_price": 1.11, "tax_rate": 20 },
-        { "quantity": 3, "unit_price": 1.22, "tax_rate": 20 }
+        { "quantity": 2, "unit_price": 1.01, "tax_rate": 20 },
+        { "quantity": 5, "unit_price": 1.48, "tax_rate": 20 }
       ],
-      "printed": { "net": 6.88, "tax": 1.37, "total": 8.25 }
+      "printed": { "net": 9.42, "tax": 1.88, "total": 11.30 }
     },
     {
       "id": "A-3",

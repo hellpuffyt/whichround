@@ -49,6 +49,13 @@ def invoice_totals(invoice, decimals, tax_step, tax_mode, amount_step, amount_mo
                 rounded_tax += q * cents(taxed * rate / (q * over), tax_mode, decimals)
             elif tax_step == "line":
                 rounded_tax += cents(amount * rate / over, tax_mode, decimals)
+            elif tax_step == "unit_half":
+                exact = taxed * rate / (q * over)
+                nearest = cents(exact * 2, tax_mode, decimals) / 2
+                smallest = D(5).scaleb(-decimals - 1)
+                rounded_tax += q * (smallest if exact > 0 and nearest == 0 else nearest)
+            elif tax_step == "line_half":
+                rounded_tax += cents(amount * rate * 2 / over, tax_mode, decimals) / 2
             elif tax_step == "line_tenth":
                 rounded_tax += cents(amount * rate / over, tax_mode, decimals + 1)
             else:
@@ -63,7 +70,8 @@ def invoice_totals(invoice, decimals, tax_step, tax_mode, amount_step, amount_mo
                 over = 100 + rate if included else D(100)
                 top, bottom = top * over + amount * rate * bottom, bottom * over
             rounded_tax = top / bottom
-        tax = cents(rounded_tax, tax_mode, decimals)
+        last_mode = "down" if tax_step in ("unit_half", "line_half", "line_tenth") else tax_mode
+        tax = cents(rounded_tax, last_mode, decimals)
         charged = cents(charged, amount_mode, decimals)
         net, total = (charged - tax, charged) if included else (charged, charged + tax)
         return {"net": str(net), "tax": str(tax), "total": str(total)}

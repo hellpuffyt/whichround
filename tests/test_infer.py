@@ -156,6 +156,26 @@ def test_many_known_rates_still_allow_two_lines_with_one_rate():
     assert not found.adds_rate
 
 
+def test_many_rates_do_not_make_the_search_longer():
+    def tried(count):
+        lines = [
+            {"quantity": "1", "unit_price": "1.00", "tax_rate": str(n / 10)} for n in range(1, count + 1)
+        ]
+        invoices = [{"prices_include_tax": False, "lines": lines, "printed": {"net": f"{count}.00"}}]
+        observations = observe(invoices)
+        return suggest(CATALOGUE[:1], observations).tried
+
+    assert tried(999) == tried(infer.MAX_RATES) > tried(2)
+
+
+def test_the_search_uses_the_most_frequent_rates():
+    rates = [str(n) for n in range(1, 21)] + ["19"] * 2
+    lines = [{"quantity": "1", "unit_price": "1.00", "tax_rate": rate} for rate in rates]
+    observations = observe([{"prices_include_tax": False, "lines": lines, "printed": {"net": "22.00"}}])
+    found = suggest(CATALOGUE, observations).suggestion
+    assert {line.tax_rate for line in found.invoice.lines} <= {1, 2, 3, 4, 5, 6, 7, 19}
+
+
 def test_no_separating_invoice_is_reported_as_not_found():
     observations = observe([{**START, "prices_include_tax": False, "printed": {"net": "1.00"}}])
     search = suggest(CATALOGUE[:1], observations)

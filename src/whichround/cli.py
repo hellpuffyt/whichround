@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from fractions import Fraction
 from pathlib import Path
+from textwrap import wrap
 from typing import Any
 
 from whichround import __version__
@@ -64,7 +65,7 @@ def _describe(rules: Sequence[Rule]) -> list[str]:
             lines.append(f"    Line amounts: any of the {len(amount_rules)} known ways")
         else:
             lines += [f"    Line amounts: {phrase}" for phrase in _by_mode(amount_rules, AMOUNT_STEPS)]
-    return lines
+    return [part for line in lines for part in wrap(line, 78, subsequent_indent=" " * 6)]
 
 
 def _names(ids: Sequence[str]) -> str:
@@ -239,14 +240,15 @@ def rules_markdown() -> str:
             "Written by `whichround --rules`. A test compares this file with the program.",
             "",
             f"A rule is one choice from each table below: {len(CATALOGUE)} rules in all. Each choice has a "
-            "source, except `exact`, which is the absence of a step. Not every combination has one, and an "
-            "answer does not mean that someone documented it.",
+            "source. Not every combination has one, and an answer does not mean that someone documented it.",
             "",
             "## Where tax is rounded",
             "",
             *table([("Name", "Meaning"), *((f"`{k}`", v) for k, v in TAX_STEPS.items())]),
             "The sum is rounded once more at the end, which matters for quantities such as 0.5. "
-            "`line_tenth` exists only with `down`.",
+            "`line_tenth` exists only with `down`, and the two `half` steps only with the three modes to the "
+            "nearest. After these three the sum is rounded down, as UK VAT Notice 700 describes. `unit_half` "
+            "never rounds the tax of a taxed unit to nil.",
             "",
             "## How line amounts are rounded",
             "",

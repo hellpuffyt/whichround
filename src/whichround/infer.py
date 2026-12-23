@@ -9,11 +9,13 @@ from fractions import Fraction
 from itertools import chain
 
 from whichround.invoice import Invoice, Line, Observation
-from whichround.rules import CATALOGUE, SOURCES, Rule, Source, results
+from whichround.rules import CATALOGUE, SOURCES, Rule, Source, results, unit_tax_becomes_nil
 
 EXTRA_RATES = tuple(Fraction(rate) for rate in (5, 10, 12, 20, 25))
 DISCOUNTS = tuple(Fraction(percent) for percent in ("10", "5", "12.5", "15"))
 SHAPES = 200
+# The time of the search grows with the number of rates, so it uses only the most frequent ones.
+MAX_RATES = 8
 
 
 def misfits(observations: Sequence[Observation]) -> dict[Rule, list[str]]:
@@ -32,11 +34,19 @@ def fitting(observations: Sequence[Observation]) -> list[Rule]:
 
 def consistent_sources(rules: Sequence[Rule], observations: Sequence[Observation]) -> list[Source]:
     kinds = {o.invoice.prices_include_tax for o in observations}
+    has_decimals = observations[0].invoice.decimals > 0
+
+    def possible(source: Source, rule: Rule) -> bool:
+        return source.allows(rule) and not (
+            source.forbids_nil and any(unit_tax_becomes_nil(o.invoice, rule) for o in observations)
+        )
+
     return [
         source
         for source in SOURCES
         if (source.prices_include_tax is None or kinds == {source.prices_include_tax})
-        and any(source.allows(rule) for rule in rules)
+        and source.has_decimals in (None, has_decimals)
+        and any(possible(source, rule) for rule in rules)
     ]
 
 
@@ -108,8 +118,10 @@ def _best(rules: Sequence[Rule], invoices: Iterator[Invoice]) -> tuple[Invoice |
 def suggest(rules: Sequence[Rule], observations: Sequence[Observation]) -> Search:
     """Looks first for an invoice that needs nothing the given invoices do not already have."""
     lines = [line for o in observations for line in o.invoice.lines]
-    seen = sorted({line.tax_rate for line in lines if line.tax_rate}) or [Fraction(0)]
-    more = sorted({*seen, *(rate for rate in EXTRA_RATES if rate not in seen)})
+    times = Counter(line.tax_rate for line in lines if line.tax_rate)
+    known = set(times)
+    seen = sorted(sorted(times, key=lambda rate: (-times[rate], rate))[:MAX_RATES]) or [Fraction(0)]
+    more = sorted({*seen, *EXTRA_RATES})
     has_discount = any(line.discount_percent or line.discount for line in lines)
     kinds = sorted({o.invoice.prices_include_tax for o in observations})
     decimals = observations[0].invoice.decimals
@@ -135,7 +147,7 @@ def suggest(rules: Sequence[Rule], observations: Sequence[Observation]) -> Searc
             outcomes = tuple((result, tuple(groups[result])) for result in sorted(groups))
             used_rates = {line.tax_rate for line in invoice.lines}
             return Search(
-                Suggestion(invoice, outcomes, adds_discount, adds_rate and not used_rates <= set(seen)),
+                Suggestion(invoice, outcomes, adds_discount, adds_rate and not used_rates <= known),
                 similar,
                 tried,
             )

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
-from whichround.invoice import Invoice
+from whichround.invoice import Invoice, Line
 
 # How line amounts are rounded before anything is added up.
 AMOUNT_STEPS = {
@@ -19,7 +19,9 @@ AMOUNT_STEPS = {
 # Where the tax is rounded. The invoice total tax is always rounded at the end as well.
 TAX_STEPS = {
     "unit": "per unit",
+    "unit_half": "per unit to half of the smallest coin",
     "line": "per line",
+    "line_half": "per line to half of the smallest coin",
     "line_tenth": "per line to a tenth of the smallest coin",
     "rate": "once per tax rate",
     "document": "once per invoice",
@@ -32,6 +34,9 @@ MODES: dict[str, str] = {
     "up": "up",
 }
 AMOUNT_MODES = ("half_up", "half_even")
+_NEAREST = ("half_up", "half_even", "half_down")
+# Steps for which only some modes are documented.
+_STEP_MODES = {"unit_half": _NEAREST, "line_half": _NEAREST, "line_tenth": ("down",)}
 
 
 @dataclass(frozen=True)
@@ -46,13 +51,7 @@ class Rule:
         return f"tax:{self.tax_step}/{self.tax_mode} amounts:{self.amount_step}/{self.amount_mode}"
 
 
-TAX_RULES = [
-    (step, mode)
-    for step in TAX_STEPS
-    for mode in MODES
-    # Only rounding down to a tenth is documented.
-    if step != "line_tenth" or mode == "down"
-]
+TAX_RULES = [(step, mode) for step in TAX_STEPS for mode in _STEP_MODES.get(step, tuple(MODES))]
 CATALOGUE = tuple(
     Rule(tax_step, tax_mode, amount_step, amount_mode)
     for tax_step, tax_mode in TAX_RULES
@@ -74,6 +73,10 @@ class Source:
     amount_modes: tuple[str, ...] = ()
     # Set if the text applies only to prices with tax (True) or without tax (False).
     prices_include_tax: bool | None = None
+    # Set if the text applies only to currencies with decimals (True) or without them (False).
+    has_decimals: bool | None = None
+    # Set if the text forbids rounding the tax of a taxed unit to nil.
+    forbids_nil: bool = False
 
     def allows(self, rule: Rule) -> bool:
         return all(
@@ -87,7 +90,6 @@ class Source:
         )
 
 
-_NEAREST = ("half_up", "half_even", "half_down")
 _HMRC = "https://www.gov.uk/guidance/vat-guide-notice-700"
 _ADOBE = "https://experienceleague.adobe.com/en/docs/commerce-admin/stores-sales/site-store/taxes/taxes"
 _ORO = "https://doc.oroinc.com/user/back-office/system/configuration/commerce/taxation/tax-calculation/"
@@ -96,10 +98,14 @@ _D365 = (
     "tax-calculation-rounding-rules"
 )
 _NTA = "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/qa/57.pdf"
-_WOO = "https://github.com/woocommerce/woocommerce/blob/{}/plugins/woocommerce/includes/wc-core-functions.php"
-_ODOO = "https://github.com/odoo/odoo/blob/19.0/addons/account/models/account_tax.py"
+_WOO = "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/"
+_ODOO = "https://github.com/odoo/odoo/blob/19.0/addons/account/models/"
 _GOBL = "https://docs.gobl.org/overview/rounding"
 _FRAPPE = "https://github.com/frappe/frappe/blob/develop/frappe/utils/data.py"
+_FRAPPE_DEFAULT = (
+    "The [default setting](https://github.com/frappe/frappe/blob/develop/frappe/core/doctype/"
+    "system_settings/system_settings.json). "
+)
 
 SOURCES = (
     Source(
@@ -124,19 +130,37 @@ SOURCES = (
         _NEAREST,
     ),
     Source(
+        "UK VAT Notice 700, 17.5.1, nearest half penny",
+        _HMRC,
+        "VAT per line is rounded to the nearest 0.5 pence; the final total may be rounded down to a penny. "
+        "The text does not settle exact halves.",
+        ("line_half",),
+        _NEAREST,
+    ),
+    Source(
         "UK VAT Notice 700, 17.5.2, nearest penny",
         _HMRC,
-        "VAT per unit is rounded to the nearest penny. The text does not settle exact halves.",
+        "VAT per unit is rounded to the nearest penny, but never to nil on a taxed unit. "
+        "The text does not settle exact halves.",
         ("unit",),
+        _NEAREST,
+        forbids_nil=True,
+    ),
+    Source(
+        "UK VAT Notice 700, 17.5.2, nearest half penny",
+        _HMRC,
+        "VAT per unit is rounded to the nearest 0.5 pence, but never to nil: 0.24 pence becomes 0.5 pence. "
+        "The text does not settle exact halves.",
+        ("unit_half",),
         _NEAREST,
     ),
     Source(
         "Japan National Tax Agency, invoice Q&A 57",
         _NTA,
-        "One rounding per tax rate per invoice. Up, down or half up is the issuer's choice; "
-        "rounding per item is not accepted.",
+        "One rounding per tax rate per invoice. The issuer may choose any method; the text names up, down "
+        "and half up as examples. Rounding per item is not accepted.",
         ("rate",),
-        ("up", "down", "half_up"),
+        tuple(MODES),
     ),
     Source(
         "Peppol BIS Billing 3.0",
@@ -156,8 +180,18 @@ SOURCES = (
         ("half_up",),
     ),
     Source(
+        "Odoo 19, round per tax (default)",
+        _ODOO + "account_tax.py",
+        f"Unrounded amounts are added up per tax, then rounded once, half up by default. This method, "
+        f"`round_globally`, is the [default setting]({_ODOO}company.py).",
+        ("rate",),
+        ("half_up",),
+        ("exact",),
+        ("half_up",),
+    ),
+    Source(
         "Odoo 19, round per line",
-        _ODOO,
+        _ODOO + "account_tax.py",
         "The line amount and its tax are each rounded, half up by default.",
         ("line",),
         ("half_up",),
@@ -165,16 +199,18 @@ SOURCES = (
         ("half_up",),
     ),
     Source(
-        "WooCommerce 11.5 and later, default",
-        _WOO.format("trunk"),
-        "Tax is rounded per line, half up, unless rounding at subtotal level is switched on.",
+        "WooCommerce 11.4.1, prices without tax",
+        _WOO + "class-woocommerce.php",
+        f"Tax is rounded [per line]({_WOO}traits/trait-wc-item-totals.php), unless rounding at subtotal "
+        "level is switched on. Exact halves go up when prices are entered without tax.",
         ("line",),
         ("half_up",),
+        prices_include_tax=False,
     ),
     Source(
-        "WooCommerce 11.4 and earlier, prices with tax",
-        _WOO.format("11.4.0"),
-        "The same, but exact halves of tax go down when prices include tax (read in 11.4.0 and 10.0.0).",
+        "WooCommerce 11.4.1, prices with tax",
+        _WOO + "class-woocommerce.php",
+        "The same, but exact halves of tax go down when prices are entered with tax.",
         ("line",),
         ("half_down",),
         prices_include_tax=True,
@@ -257,6 +293,26 @@ SOURCES = (
         ("half_up",),
     ),
     Source(
+        "Frappe, Banker's Rounding (legacy), currency with decimals",
+        _FRAPPE,
+        _FRAPPE_DEFAULT + "Despite its name, it sends halves up when the result has decimals.",
+        (),
+        ("half_up",),
+        (),
+        ("half_up",),
+        has_decimals=True,
+    ),
+    Source(
+        "Frappe, Banker's Rounding (legacy), currency without decimals",
+        _FRAPPE,
+        _FRAPPE_DEFAULT + "It sends halves to even when the result has no decimals.",
+        (),
+        ("half_even",),
+        (),
+        ("half_even",),
+        has_decimals=False,
+    ),
+    Source(
         "Frappe, Banker's Rounding",
         _FRAPPE,
         "The rounding method is one setting for the whole system; this one sends halves to even.",
@@ -314,24 +370,46 @@ def _amounts(invoice: Invoice, step: str, mode: str) -> tuple[tuple[Fraction, Fr
     return tuple(result)
 
 
+def _share(invoice: Invoice, line: Line) -> Fraction:
+    """The tax in one coin of the amount."""
+    rate = line.tax_rate / 100
+    return rate / (1 + rate) if invoice.prices_include_tax else rate
+
+
 def _tax(invoice: Invoice, step: str, mode: str, amounts: tuple[tuple[Fraction, Fraction], ...]) -> int:
     parts: list[Fraction] = []
     by_rate: defaultdict[Fraction, Fraction] = defaultdict(Fraction)
     for line, (amount, unit) in zip(invoice.lines, amounts, strict=True):
-        rate = line.tax_rate / 100
-        share = rate / (1 + rate) if invoice.prices_include_tax else rate
-        by_rate[line.tax_rate] += amount * share
+        share = _share(invoice, line)
         if step == "unit":
             parts.append(line.quantity * round_to_int(unit * share, mode))
+        elif step == "unit_half":
+            halves = round_to_int(unit * share * 2, mode)
+            if halves == 0 and unit * share > 0:
+                halves = 1
+            parts.append(line.quantity * Fraction(halves, 2))
         elif step == "line":
             parts.append(Fraction(round_to_int(amount * share, mode)))
+        elif step == "line_half":
+            parts.append(Fraction(round_to_int(amount * share * 2, mode), 2))
         elif step == "line_tenth":
             parts.append(Fraction(round_to_int(amount * share * 10, mode), 10))
+        else:
+            by_rate[share] += amount
+    taxes = [amount * share for share, amount in by_rate.items()]
     if step == "rate":
-        parts.extend(Fraction(round_to_int(tax, mode)) for tax in by_rate.values())
+        parts.extend(Fraction(round_to_int(tax, mode)) for tax in taxes)
     elif step == "document":
-        parts.extend(by_rate.values())
-    return round_to_int(sum(parts, Fraction(0)), mode)
+        parts.extend(taxes)
+    # For tenths and halves of a penny the source describes one way to a whole penny: down.
+    return round_to_int(sum(parts, Fraction(0)), "down" if step in _STEP_MODES else mode)
+
+
+def unit_tax_becomes_nil(invoice: Invoice, rule: Rule) -> bool:
+    """Whether the rule rounds the tax of a taxed unit to nil."""
+    units = _amounts(invoice, rule.amount_step, rule.amount_mode)
+    taxes = (unit * _share(invoice, line) for line, (_, unit) in zip(invoice.lines, units, strict=True))
+    return any(tax > 0 and round_to_int(tax, rule.tax_mode) == 0 for tax in taxes)
 
 
 def results(invoice: Invoice, rules: Sequence[Rule]) -> dict[Rule, tuple[int, int, int]]:
