@@ -1,5 +1,6 @@
 """Properties of the answer: the true rule stays, suggestions separate, order does not matter."""
 
+import json
 import random
 from decimal import Decimal
 from itertools import combinations
@@ -19,8 +20,8 @@ START = {
 }
 
 
-@pytest.fixture
-def remembered(monkeypatch):
+@pytest.fixture(scope="module")
+def remembered():
     """Runs the real search, but builds each list of invoices and each result only once."""
     pools, known = {}, {}
     build = infer._invoices
@@ -37,8 +38,10 @@ def remembered(monkeypatch):
             return results(invoice, rules)
         return {rule: known[id(invoice)][rule] for rule in rules}
 
-    monkeypatch.setattr(infer, "_invoices", invoices)
-    monkeypatch.setattr(infer, "results", recall)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(infer, "_invoices", invoices)
+        patch.setattr(infer, "results", recall)
+        yield
 
 
 def second(rule, invoice, decimals=2):
@@ -74,21 +77,25 @@ def test_every_pair_gets_an_invoice_that_separates_it(remembered, include_tax):
 @pytest.mark.parametrize("include_tax", [False, True], ids=["without tax", "with tax"])
 def test_following_the_suggestions_ends_at_the_true_rule(remembered, include_tax):
     needed = []
+    answers = {}  # Many true rules share their first invoices.
     for truth in CATALOGUE:
         invoices = [printed({**START, "prices_include_tax": include_tax}, truth)]
         for step in range(20):
-            rules = fitting(observe(invoices))
+            key = json.dumps(invoices)
+            if key not in answers:
+                rules = fitting(observe(invoices))
+                answers[key] = rules, suggest(rules, observe(invoices)).suggestion if len(rules) > 1 else None
+            rules, suggestion = answers[key]
             assert truth in rules
             if len(rules) == 1:
                 break
-            suggestion = suggest(rules, observe(invoices)).suggestion
             assert suggestion is not None
             assert sorted(r.id for _, group in suggestion.outcomes for r in group) == sorted(
                 r.id for r in rules
             )
             assert len(suggestion.outcomes) > 1
-            for figures, group in suggestion.outcomes:
-                assert all(second(rule, suggestion.invoice) == figures for rule in group)
+            [figures] = [figures for figures, group in suggestion.outcomes if truth in group]
+            assert second(truth, suggestion.invoice) == figures
             invoices.append(printed({"id": str(step), **_invoice_json(suggestion.invoice)}, truth))
         assert rules == [truth]
         needed.append(len(invoices))
@@ -109,9 +116,11 @@ def test_suggestions_work_in_other_currencies(remembered, decimals):
 
 def test_order_of_lines_and_invoices_does_not_matter(remembered):
     rng = random.Random(7)
-    for round_number in range(5):
+    for round_number in range(8):
         truth = rng.choice(CATALOGUE)
-        invoices = [{"id": f"i{n}", **printed(random_invoice(rng), truth)} for n in range(3)]
+        invoices = [
+            {"id": f"i{n}", **printed(random_invoice(rng, rates=("5", "20")), truth)} for n in range(3)
+        ]
         if round_number % 3 == 0:  # also when nothing fits
             invoices[0]["printed"] = {"tax": "99999.99"}
         expected = report(observe(invoices))

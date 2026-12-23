@@ -10,13 +10,15 @@ from whichround.invoice import parse
 RATES = ("5", "5.5", "7", "8", "8.1", "10", "12.5", "19", "20", "21", "25")
 
 
-def random_invoice(rng: random.Random, decimals: int = 2, include_tax: bool | None = None) -> dict:
+def random_invoice(
+    rng: random.Random, decimals: int = 2, include_tax: bool | None = None, rates=RATES
+) -> dict:
     lines = []
     for _ in range(rng.randint(1, 5)):
         line = {
             "quantity": rng.choice(["1", "2", "3", "7", "12", "0.5", "1.25"]),
             "unit_price": f"{rng.randint(100, 9999)}",
-            "tax_rate": rng.choice(RATES),
+            "tax_rate": rng.choice(rates),
         }
         if decimals:
             line["unit_price"] = (
