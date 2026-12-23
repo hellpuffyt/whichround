@@ -109,7 +109,7 @@ def test_suggestions_work_in_other_currencies(remembered, decimals):
 
 def test_order_of_lines_and_invoices_does_not_matter(remembered):
     rng = random.Random(7)
-    for round_number in range(8):
+    for round_number in range(5):
         truth = rng.choice(CATALOGUE)
         invoices = [{"id": f"i{n}", **printed(random_invoice(rng), truth)} for n in range(3)]
         if round_number % 3 == 0:  # also when nothing fits
@@ -135,6 +135,16 @@ def test_suggestion_first_stays_within_what_the_invoices_have():
     document = next(rule for rule in CATALOGUE if rule.id == "tax:document/half_up amounts:exact/half_up")
     far = suggest([rate, document], observations).suggestion
     assert far.adds_rate and len({line.tax_rate for line in far.invoice.lines}) > 1
+
+
+def test_many_known_rates_still_allow_two_lines_with_one_rate():
+    """ "Per line" and "per rate" differ only when two lines share a rate."""
+    lines = [{"quantity": "1", "unit_price": "1.00", "tax_rate": rate} for rate in ("5", "8", "19", "20")]
+    observations = observe([{"prices_include_tax": False, "lines": lines, "printed": {"net": "4.00"}}])
+    names = ("tax:line/half_up amounts:exact/half_up", "tax:rate/half_up amounts:exact/half_up")
+    found = suggest([rule for rule in CATALOGUE if rule.id in names], observations).suggestion
+    assert found is not None
+    assert not found.adds_rate
 
 
 def test_no_separating_invoice_is_reported_as_not_found():

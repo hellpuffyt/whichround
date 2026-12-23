@@ -148,8 +148,8 @@ def parse(text: str) -> list[Observation]:
         if not isinstance(item["prices_include_tax"], bool):
             raise InputError(f"{where}.prices_include_tax: expected true or false")
         lines = _list(item["lines"], f"{where}.lines", MAX_LINES)
-        parsed = sorted(_line(line, f"{where}.lines[{index}]") for index, line in enumerate(lines))
-        invoice = Invoice(tuple(parsed), item["prices_include_tax"], decimals)
+        parsed = tuple(_line(line, f"{where}.lines[{index}]") for index, line in enumerate(lines))
+        invoice = Invoice(parsed, item["prices_include_tax"], decimals)
         observations.append(
             Observation(name, invoice, _printed(item["printed"], f"{where}.printed", decimals))
         )
