@@ -1,0 +1,142 @@
+"""Finds the rules that fit, and an invoice that would separate them."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
+from itertools import chain
+
+from whichround.invoice import Invoice, Line, Observation
+from whichround.rules import CATALOGUE, SOURCES, Rule, Source, results
+
+EXTRA_RATES = tuple(Fraction(rate) for rate in (5, 10, 12, 20, 25))
+DISCOUNTS = tuple(Fraction(percent) for percent in ("10", "5", "12.5", "15"))
+SHAPES = 200
+
+
+def misfits(observations: Sequence[Observation]) -> dict[Rule, list[str]]:
+    """For each rule, the ids of the invoices that it does not reproduce."""
+    found: dict[Rule, list[str]] = {rule: [] for rule in CATALOGUE}
+    for observation in observations:
+        for rule, totals in results(observation.invoice, CATALOGUE).items():
+            if not observation.printed.matches(totals):
+                found[rule].append(observation.id)
+    return found
+
+
+def fitting(observations: Sequence[Observation]) -> list[Rule]:
+    return [rule for rule, missed in misfits(observations).items() if not missed]
+
+
+def consistent_sources(rules: Sequence[Rule], observations: Sequence[Observation]) -> list[Source]:
+    kinds = {o.invoice.prices_include_tax for o in observations}
+    return [
+        source
+        for source in SOURCES
+        if (source.prices_include_tax is None or kinds == {source.prices_include_tax})
+        and any(source.allows(rule) for rule in rules)
+    ]
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    invoice: Invoice
+    # Each possible result (net, tax, total) with the rules that lead to it.
+    outcomes: tuple[tuple[tuple[int, int, int], tuple[Rule, ...]], ...]
+    adds_discount: bool
+    adds_rate: bool
+
+
+@dataclass(frozen=True)
+class Search:
+    suggestion: Suggestion | None
+    # How many invoices were tried without anything that the given invoices lack.
+    tried_similar: int
+    tried: int
+
+
+def _invoices(
+    rates: Sequence[Fraction], discounts: Sequence[Fraction], include_tax: bool, decimals: int
+) -> Iterator[Invoice]:
+    """A fixed list of small invoices: every price in a run of 200, alone and combined."""
+    zero = Fraction(0)
+
+    def line(price: int, quantity: int, rate: Fraction, discount: Fraction) -> Line:
+        return Line(Fraction(quantity), Fraction(100 + price % SHAPES, 10**decimals), discount, zero, rate)
+
+    for number in range(SHAPES):
+        for quantity in (1, 3):
+            for rate in rates:
+                # The division shifts the pairing, so that every discount meets odd and even prices.
+                discount = discounts[(number + number // 8) % len(discounts)]
+                yield Invoice((line(number, quantity, rate, discount),), include_tax, decimals)
+    for size in (2, 3):
+        for number in range(SHAPES):
+            # The multipliers have no factor in common with 200, so each line runs through every price.
+            # Every second invoice has one rate only. Otherwise "per line" could look like "per rate".
+            step = number % 2
+            lines = [
+                line(
+                    number * (1, 37, 73)[index] + 11 * index,
+                    1 + (number * (1, 3, 7)[index] + index) % 6,
+                    rates[(number // 2 + index * step) % len(rates)],
+                    discounts[(number + number // 8 + index) % len(discounts)],
+                )
+                for index in range(size)
+            ]
+            yield Invoice(tuple(sorted(lines)), include_tax, decimals)
+
+
+def _best(rules: Sequence[Rule], invoices: Iterator[Invoice]) -> tuple[Invoice | None, int]:
+    """The invoice whose largest group of rules with equal results is smallest."""
+    best: Invoice | None = None
+    best_score = (len(rules), -1)
+    tried = 0
+    for invoice in invoices:
+        tried += 1
+        groups = Counter(results(invoice, rules).values())
+        score = (max(groups.values()), -len(groups))
+        if score < best_score:
+            best, best_score = invoice, score
+            if len(groups) == len(rules):
+                break
+    return best, tried
+
+
+def suggest(rules: Sequence[Rule], observations: Sequence[Observation]) -> Search:
+    """Looks first for an invoice that needs nothing the given invoices do not already have."""
+    lines = [line for o in observations for line in o.invoice.lines]
+    seen = sorted({line.tax_rate for line in lines if line.tax_rate}) or [Fraction(0)]
+    more = sorted({*seen, *(rate for rate in EXTRA_RATES if rate not in seen)})
+    has_discount = any(line.discount_percent or line.discount for line in lines)
+    kinds = sorted({o.invoice.prices_include_tax for o in observations})
+    decimals = observations[0].invoice.decimals
+    none: tuple[Fraction, ...] = (Fraction(0),)
+    levels = [(seen, none, False, False)]
+    if has_discount:
+        levels = [(seen, DISCOUNTS, False, False)]
+    else:
+        levels.append((seen, DISCOUNTS, True, False))
+    levels.append((more, none, False, True))
+    levels.append((more, DISCOUNTS, not has_discount, True))
+    tried = similar = 0
+    for level, (rates, discounts, adds_discount, adds_rate) in enumerate(levels):
+        pools = [_invoices(rates, discounts, kind, decimals) for kind in kinds]
+        invoice, count = _best(rules, chain.from_iterable(pools))
+        tried += count
+        if level == 0:
+            similar = count
+        if invoice:
+            groups: defaultdict[tuple[int, int, int], list[Rule]] = defaultdict(list)
+            for rule, totals in results(invoice, rules).items():
+                groups[totals].append(rule)
+            outcomes = tuple((result, tuple(groups[result])) for result in sorted(groups))
+            used_rates = {line.tax_rate for line in invoice.lines}
+            return Search(
+                Suggestion(invoice, outcomes, adds_discount, adds_rate and not used_rates <= set(seen)),
+                similar,
+                tried,
+            )
+    return Search(None, similar, tried)
