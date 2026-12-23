@@ -101,9 +101,10 @@ Ten faults were put into copies of the first version, one at a time. The unchang
 | Lines never share a rate when several rates are known | not at first; a test was added, then yes |
 | Lines are not sorted when read | no, because sorting changed nothing. The sorting was removed |
 
-Runs of the 286 tests that existed before the second review below, on the development machine (macOS, Apple silicon, at low priority beside other work,
-so the times say little). Each run was split into four parts: every pair of rules, following the
-suggestions, the other tests of the search, and the tests of the rules and the command line.
+Runs of the 286 tests that existed before the second review below, on the development machine (macOS,
+Apple silicon, at low priority beside other work, so the times say little). Each run was split into four
+parts: every pair of rules, following the suggestions, the other tests of the search, and the tests of
+the rules and the command line.
 
 ```text
 Python 3.10: 2 passed in 44.49s, 2 passed in 53.21s, 225 passed in 142.94s, 57 passed in 55.16s
