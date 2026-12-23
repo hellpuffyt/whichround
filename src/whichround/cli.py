@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import os
 import sys
 import traceback
 from collections import defaultdict
@@ -294,6 +296,19 @@ def rules_markdown() -> str:
     ).rstrip()
 
 
+def _show(answer: str) -> None:
+    # A name that the terminal's encoding lacks is escaped instead of ending the run.
+    encoding = sys.stdout.encoding or "utf-8"
+    try:
+        print(answer.encode(encoding, "backslashreplace").decode(encoding), flush=True)
+    except OSError as error:
+        # The reader has left, as `head` does. Windows can report that as EINVAL.
+        if error.errno not in (errno.EPIPE, errno.EINVAL):
+            raise
+        # Python flushes once more when it ends, which must not fail again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Python ends with 1 after a crash. Here 1 means "no rule fits", so a crash must end with 2."""
     try:
@@ -319,7 +334,7 @@ def _run(argv: Sequence[str] | None) -> int:
         print("whichround: standard input or output is closed", file=sys.stderr)
         return 2
     if args.rules:
-        print(rules_markdown())
+        _show(rules_markdown())
         return 0
     if args.file is None:
         parser.error("name a JSON file, or - for standard input")
@@ -333,7 +348,5 @@ def _run(argv: Sequence[str] | None) -> int:
         return 2
     data, text = report(observations)
     answer = json.dumps(data, indent=2) if args.json else "\n".join(text)
-    # A name that the terminal's encoding lacks is escaped instead of ending the run.
-    encoding = sys.stdout.encoding or "utf-8"
-    print(answer.encode(encoding, "backslashreplace").decode(encoding), flush=True)
+    _show(answer)
     return EXIT_CODES[data["status"]]

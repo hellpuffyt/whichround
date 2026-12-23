@@ -128,6 +128,18 @@ def test_a_closed_stream_ends_with_a_plain_message(request, capsys, monkeypatch,
     assert capsys.readouterr().err == "whichround: standard input or output is closed\n"
 
 
+@pytest.mark.parametrize(
+    "arguments, code", [(["examples/one.json"], 0), (["examples/none.json"], 1), (["--rules"], 0)]
+)
+def test_a_reader_that_leaves_early_changes_nothing(request, arguments, code):
+    reader, writer = os.pipe()
+    os.close(reader)
+    command = [sys.executable, "-m", "whichround", *arguments]
+    done = subprocess.run(command, cwd=request.config.rootpath, stdout=writer, stderr=subprocess.PIPE)
+    os.close(writer)
+    assert (done.returncode, done.stderr) == (code, b"")
+
+
 def test_a_crash_is_not_mistaken_for_no_rule_fits(request, capsys, monkeypatch):
     monkeypatch.setattr("whichround.cli.report", lambda _: 1 / 0)
     assert main([str(request.config.rootpath / "examples/one.json")]) == 2

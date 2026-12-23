@@ -101,7 +101,7 @@ Ten faults were put into copies of the first version, one at a time. The unchang
 | Lines never share a rate when several rates are known | not at first; a test was added, then yes |
 | Lines are not sorted when read | no, because sorting changed nothing. The sorting was removed |
 
-Runs of all 286 tests on the development machine (macOS, Apple silicon, at low priority beside other work,
+Runs of the 286 tests that existed before the second review below, on the development machine (macOS, Apple silicon, at low priority beside other work,
 so the times say little). Each run was split into four parts: every pair of rules, following the
 suggestions, the other tests of the search, and the tests of the rules and the command line.
 
@@ -145,6 +145,7 @@ Each point was reproduced before anything was changed.
 | 17.5.2 forbids nil, but its example covers only the half penny | Said in the same places. No rule was made up for the penny |
 | A closed standard output ended in a traceback, and `--rules` ended with 0 | A plain message and exit code 2, also for a closed standard input |
 | tekikaku was missing from the similar projects | Added |
+| A reader that leaves early, as in a pipe to `head`, could cause a traceback | Nothing is printed about it, and the exit code is that of the answer. Otherwise it would depend on which program is faster |
 
 A new step for WooCommerce was considered and rejected. With tax in the prices it needs a second one: net
 and tax are taken from the unrounded line and rounded apart, so 1.215 with 19% inside is charged as 1.21,
