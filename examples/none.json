@@ -1,0 +1,30 @@
+{
+  "invoices": [
+    {
+      "id": "B-1",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 3, "unit_price": 1.15, "tax_rate": 20 },
+        { "quantity": 1, "unit_price": 2.49, "tax_rate": 20 },
+        { "quantity": 2, "unit_price": 0.99, "tax_rate": 20 }
+      ],
+      "printed": { "net": 7.92, "tax": 1.59, "total": 9.51 }
+    },
+    {
+      "id": "B-2",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 1, "unit_price": 1.00, "tax_rate": 20 },
+        { "quantity": 2, "unit_price": 1.11, "tax_rate": 20 },
+        { "quantity": 3, "unit_price": 1.22, "tax_rate": 20 }
+      ],
+      "printed": { "net": 6.88, "tax": 1.38, "total": 8.26 }
+    },
+    {
+      "id": "B-3",
+      "prices_include_tax": false,
+      "lines": [{ "quantity": 1, "unit_price": 10.01, "tax_rate": 20 }],
+      "printed": { "net": 10.01, "tax": 2.00, "total": 12.01 }
+    }
+  ]
+}

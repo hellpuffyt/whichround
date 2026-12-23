@@ -1,0 +1,43 @@
+{
+  "invoices": [
+    {
+      "id": "A-1",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 3, "unit_price": 1.15, "tax_rate": 20 },
+        { "quantity": 1, "unit_price": 2.49, "tax_rate": 20 },
+        { "quantity": 2, "unit_price": 0.99, "tax_rate": 20 }
+      ],
+      "printed": { "net": 7.92, "tax": 1.59, "total": 9.51 }
+    },
+    {
+      "id": "A-2",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 1, "unit_price": 1.00, "tax_rate": 20 },
+        { "quantity": 2, "unit_price": 1.11, "tax_rate": 20 },
+        { "quantity": 3, "unit_price": 1.22, "tax_rate": 20 }
+      ],
+      "printed": { "net": 6.88, "tax": 1.37, "total": 8.25 }
+    },
+    {
+      "id": "A-3",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 2, "unit_price": 2.75, "discount_percent": 15, "tax_rate": 20 },
+        { "quantity": 5, "unit_price": 2.68, "discount_percent": 12.5, "tax_rate": 20 },
+        { "quantity": 6, "unit_price": 2.61, "discount_percent": 5, "tax_rate": 20 }
+      ],
+      "printed": { "net": 31.29, "tax": 6.27, "total": 37.56 }
+    },
+    {
+      "id": "A-4",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 1, "unit_price": 1.18, "tax_rate": 25 },
+        { "quantity": 2, "unit_price": 1.77, "tax_rate": 25 }
+      ],
+      "printed": { "net": 4.72, "tax": 1.19, "total": 5.91 }
+    }
+  ]
+}

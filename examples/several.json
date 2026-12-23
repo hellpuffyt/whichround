@@ -1,0 +1,15 @@
+{
+  "currency_decimals": 2,
+  "invoices": [
+    {
+      "id": "A-1",
+      "prices_include_tax": false,
+      "lines": [
+        { "quantity": 3, "unit_price": 1.15, "tax_rate": 20 },
+        { "quantity": 1, "unit_price": 2.49, "tax_rate": 20 },
+        { "quantity": 2, "unit_price": 0.99, "tax_rate": 20 }
+      ],
+      "printed": { "net": 7.92, "tax": 1.59, "total": 9.51 }
+    }
+  ]
+}
