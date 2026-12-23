@@ -25,7 +25,7 @@ The sum is rounded once more at the end, which matters for quantities such as 0.
 | `discount` | the discount is rounded, then each line |
 | `unit` | the unit price after a percentage discount is rounded |
 
-`discount` follows the Peppol limit of two decimals for both the allowance and the line; the order of the two roundings is this project's reading. The sum is rounded once more at the end. The mode for amounts can differ from the mode for tax. It is one of `half_up`, `half_even`.
+`discount` follows the Peppol limit of two decimals for both the allowance and the line; the order of the two roundings is this project's reading. For `unit`, the source rounds the unit price; taking a percentage discount off first is also a reading. The sum is rounded once more at the end. The mode for amounts can differ from the mode for tax. It is one of `half_up`, `half_even`.
 
 ## Modes
 

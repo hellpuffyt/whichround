@@ -91,6 +91,7 @@ def test_no_fit_names_a_wrong_sum(tmp_path, capsys):
         (text(invoice(line={"tax_rate": 101})), "above 100"),
         (text(invoice(line={"discount": 4})), "larger than the line"),
         (text(invoice(line={"discount_pct": 4})), "unknown key discount_pct"),
+        (text(invoice(line={"\u001b[2J": 4})), r"unknown key \x1b[2J"),
         (text(invoice(printed={})), "at least one of"),
         (text(invoice(printed={"net": "3.455"})), "more than 2 decimals"),
         (text(invoice(prices_include_tax="no")), "true or false"),

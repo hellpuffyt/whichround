@@ -252,7 +252,8 @@ def rules_markdown() -> str:
             "",
             *table([("Name", "Meaning"), *((f"`{k}`", v) for k, v in AMOUNT_STEPS.items())]),
             "`discount` follows the Peppol limit of two decimals for both the allowance and the line; the "
-            "order of the two roundings is this project's reading. "
+            "order of the two roundings is this project's reading. For `unit`, the source rounds the unit "
+            "price; taking a percentage discount off first is also a reading. "
             "The sum is rounded once more at the end. The mode for amounts can differ from the mode for tax. "
             f"It is one of {limits(AMOUNT_MODES)}.",
             "",
@@ -314,7 +315,9 @@ def _run(argv: Sequence[str] | None) -> int:
         raw = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
         observations = parse(raw.decode("utf-8-sig"))
     except (OSError, UnicodeDecodeError, InputError) as error:
-        print(f"whichround: {error}", file=sys.stderr)
+        # The message can quote a key from the file, which must not reach the terminal as a control code.
+        shown = "".join(c if c.isprintable() else ascii(c)[1:-1] for c in str(error))
+        print(f"whichround: {shown}", file=sys.stderr)
         return 2
     data, text = report(observations)
     answer = json.dumps(data, indent=2) if args.json else "\n".join(text)

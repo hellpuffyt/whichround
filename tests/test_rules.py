@@ -43,6 +43,7 @@ def lines(*items, rate):
 
 
 VAT1 = lines(("1", "11.11"), ("1", "22.22"), ("1", "33.33"), ("1", "44.44"), rate="10")
+# The page writes 5.555 for the third price in two steps, but calculates with 55.555.
 ORO = lines(("100", "0.005"), ("100", "23.575"), ("100", "55.555"), rate="9")
 
 # Figures printed in the source, and what must be left of the choices that it describes.

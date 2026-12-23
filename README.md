@@ -209,7 +209,7 @@ always agree.
   random invoices.
 - For every rule, invoices printed by the second calculation keep the true rule among the candidates.
 - For each of the 14,028 pairs of rules, with and without tax in the prices, the suggested invoice gives
-  two different results in the second calculation too.
+  two different results in the second calculation too. This was done for a currency with two decimals.
 - Starting from one invoice and following the suggestions ends at the true rule for all 168 rules. It
   took 6 invoices in the median and 8 at most, the first one included.
 - Any order of lines and invoices gives the same report.
