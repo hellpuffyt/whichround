@@ -11,9 +11,9 @@ names, and web search.
 | Project | What was read | Difference |
 |---|---|---|
 | [invoice-rounding-witness](https://github.com/gbesse/invoice-rounding-witness) | README, `core.py` | The user declares the mode. It compares tax per line with tax per category and takes no printed totals |
-| [RoundGuard](https://github.com/beibeihk/roundguard) | README, list of functions | The user declares the variants. It proves the largest gap on a grid and returns an input that attains it |
-| [receipt-rounding-reconciliation](https://github.com/netcodermike/receipt-rounding-reconciliation) | start of the README | Compares per line with per receipt under a chosen mode |
-| [invoice-rounding-ledger](https://github.com/nripankadas07/invoice-rounding-ledger) | start of the README | Compares scopes and allocates the difference |
+| [RoundGuard](https://github.com/beibeihk/roundguard) | README, source code | The user declares the variants. It finds the largest gap on a grid and returns an input that attains it, or answers "unknown" |
+| [receipt-rounding-reconciliation](https://github.com/netcodermike/receipt-rounding-reconciliation) | README, list of functions | Compares per line with per receipt under a chosen mode |
+| [invoice-rounding-ledger](https://github.com/nripankadas07/invoice-rounding-ledger) | README, list of functions | Compares scopes and allocates the difference |
 
 None of them takes finished invoices and searches for the rule. "None found" is a statement about these
 searches, not about the world.
@@ -28,17 +28,20 @@ finds no product.
 Every choice in the list had to come from a page or file that was opened. This changed the list in both
 directions:
 
-- **WooCommerce.** The first note, from memory, was "exact halves go down when prices include tax". The current source says something else: since 11.5.0 the default is half up. The older
-  behaviour was confirmed in the files for 11.4.0 and 10.0.0. Both are in the list.
+- **WooCommerce.** The first note, from memory, was "exact halves go down when prices include tax". The
+  files of 11.4.1, the current release, confirm it, and send halves up when prices are entered without tax.
+  A first draft listed "11.5 and later", read from the main branch. That version does not exist yet, so it
+  was removed.
 - **HMRC** describes a method not planned at all: tax per line rounded down to a tenth of a penny, then the
   total to a penny. It became the step `line_tenth`, only with `down`, because nothing else is documented.
+  It also allows the nearest 0.5 pence per line or per unit: `line_half` and `unit_half`.
 - **Peppol, HMRC and Adobe** do not say what happens to an exact half, or which mode applies. The list says
   "not settled" instead of filling the gap.
 - **Oracle's** page with rounding examples could not be read (the server returned an empty shell), so it is
   not cited.
 - **Rounding line amounts down** is probably in use somewhere. No source was read, so it is not in the list.
 
-The list is a product of choices: 21 ways to round tax times 8 ways to round amounts. Not every product
+The list is a product of choices: 27 ways to round tax times 8 ways to round amounts. Not every product
 has a source of its own. The report therefore separates "rules that fit" from "documented behaviour that
 is still possible".
 
@@ -59,10 +62,10 @@ HMRC's rounding per unit to a tenth of a penny (17.5.2), GOBL's two extra decima
 
 ## 4. The suggested invoice
 
-The first grid of small invoices gave only 110 different series of results for 168 rules. The grid was at fault, not the
+The first grid of small invoices gave only 110 different series of results for the 168 rules of that time. The grid was at fault, not the
 rules: discount and price were picked with the same counter, so a 10% discount met only even prices, and
 invoices with several lines never had the same rate twice. The second fault made "per line" look the same
-as "per tax rate". With the pairing shifted, every one of the 168 rules has its own series of results.
+as "per tax rate". With the pairing shifted, every rule has its own series of results.
 
 A fixed list was chosen over random search, so that the same input gives the same suggestion on every
 machine.
@@ -79,7 +82,7 @@ the tests come from `tests/oracle.py`. It uses `decimal` and the rounding modes 
 A decimal quotient such as 1/3 is cut off somewhere, and a sum of such quotients could land next to a
 half instead of on it. So it collects everything over one denominator and divides once.
 
-Ten faults were put into copies of the code, one at a time. The unchanged copy passed.
+Ten faults were put into copies of the first version, one at a time. The unchanged copy passed.
 
 | Fault | Noticed |
 |---|---|
@@ -94,20 +97,45 @@ Ten faults were put into copies of the code, one at a time. The unchanged copy p
 | Lines never share a rate when several rates are known | not at first; a test was added, then yes |
 | Lines are not sorted when read | no, because sorting changed nothing. The sorting was removed |
 
-Runs of the full test suite on the development machine (macOS, Apple silicon, at low priority beside
-other work, so the times say little):
+Runs of all 286 tests on the development machine (macOS, Apple silicon, at low priority beside other work,
+so the times say little). Each run was split into four parts: every pair of rules, following the
+suggestions, the other tests of the search, and the tests of the rules and the command line.
 
 ```text
-Python 3.10: 229 passed in 137.02s (0:02:17)
-Python 3.12: 229 passed in 151.33s (0:02:31)
-Python 3.14: 229 passed in 84.73s (0:01:24)
+Python 3.10: 2 passed in 44.49s, 2 passed in 53.21s, 225 passed in 142.94s, 57 passed in 55.16s
+Python 3.12: 2 passed in 27.55s, 2 passed in 27.66s, 225 passed in 70.47s, 57 passed in 30.32s
+Python 3.14: 2 passed in 28.68s, 2 passed in 29.69s, 225 passed in 95.76s, 57 passed in 32.23s
 ```
 
 The workflow file for GitHub Actions has not run yet. Linux and Windows are untested until it does.
 
-## 6. What is not proven
+## 6. What a review changed
+
+A review by someone who had not written the code compared the list with the sources again. The arithmetic
+held. These points about the sources did not, and were fixed, each with a test:
+
+| Found | Change |
+|---|---|
+| WooCommerce 11.5 was listed but is not released | Two entries for 11.4.1: prices without tax and with tax |
+| The default of Odoo 19, `round_globally`, was missing | Added, with two examples from the comments in its source as tests |
+| HMRC's nearest 0.5 pence was missing, and 17.5.2 was offered for a tax of nil, which it forbids | Two steps added (168 rules became 216); 17.5.2 is dropped when a taxed unit is rounded to nil |
+| Frappe's default, "Banker's Rounding (legacy)", was missing | Added. In its code, halves go up with decimals and to even without |
+| The time of the search grew with the number of tax rates | At most 8 rates, the most frequent, are used for the suggestion |
+| The Japanese text was read as a list of three modes | It names three examples and allows any method |
+
+Refusing files with many rates was considered for the fifth point. It was rejected, because the rules can
+still be checked for such a file; only the suggestion is expensive.
+
+Ten faults were put into copies of the changed code, one at a time. Nine were noticed at once. A final
+total of half pennies that was not rounded down was noticed by the second calculation only, so a line was
+added to the test of the half pennies.
+
+## 7. What is not proven
 
 - Both calculations were written by the same author from the same notes.
 - No invoice from a real installation of any named product was used. The link between a product and a rule
   rests on its documentation or source code.
+- For ties between two half pennies, and for the final total after 17.5.2, the notice gives no rule of its
+  own. The list has all three "nearest" modes and rounds the total down, as 17.5 allows.
+- Odoo's rounding was read in the source for one tax per line and one currency.
 - Nobody outside the project has used the tool yet.

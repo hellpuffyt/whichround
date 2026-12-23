@@ -1,10 +1,16 @@
 # whichround
 
-Finds which rounding rules could have produced the invoices you already have.
+Two systems calculate the same invoice and differ by a cent, because each rounds in a different place or
+in a different way, and nobody wrote down how. whichround finds the rounding rules that could have
+produced the invoices you already have.
 
-Two systems calculate the same invoice and differ by a cent, because each rounds in a different place
-or in a different way, and nobody wrote down how. You give whichround a few finished invoices: lines,
-tax rates and the printed totals. It tries 168 rules and answers one of three things:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/one-rule-fits-dark.png">
+  <img src="docs/images/one-rule-fits-light.png" width="760" alt="Terminal output of whichround on four invoices. One known rule out of 216 fits: tax rounded per line, half up, after each line amount is rounded half up. Below it, the documented products that behave this way, such as Odoo 19 with rounding per line and WooCommerce 11.4.1 with prices without tax.">
+</picture>
+
+You give it a few finished invoices: lines, tax rates and the printed totals. It tries 216 rules and
+answers one of three things:
 
 - **One rule fits.** It names the rule.
 - **Several fit.** It says that it cannot tell them apart, and suggests the next invoice to make so
@@ -14,15 +20,8 @@ tax rates and the printed totals. It tries 168 rules and answers one of three th
 **This is not tax or legal advice.** It shows how totals can be reproduced. It does not say which
 rule you are allowed or required to use.
 
-Two earlier projects work on the same problem from the other side, starting from rules you already know:
-
-- [invoice-rounding-witness](https://github.com/gbesse/invoice-rounding-witness) takes a rounding mode
-  that you declare and explains the gap between tax per line and tax per category.
-- [RoundGuard](https://github.com/beibeihk/roundguard) takes declared rounding variants and finds the
-  largest gap between them, with an input that shows it. That input is close in spirit to the
-  suggested invoice here. RoundGuard backs its maximum with proofs; whichround only searches.
-
-whichround starts from the finished invoices and looks for the rules. It shares no code with either.
+The pictures show real output, drawn by a script. [docs/images](docs/images/README.md) has the commands.
+All invoices in this repository are invented.
 
 ## Install
 
@@ -38,27 +37,30 @@ pip install .
 
 On Windows, activate with `.venv\Scripts\activate`.
 
-## Quick start
+## A 60-second example
 
-One invoice with three lines at 20% tax, printed tax 1.59. Eighty of the 168 rules give that figure:
+One invoice with three lines at 20% tax, printed tax 1.59. Of the 216 rules, 104 give that figure:
 
 ```sh
 whichround examples/several.json
 ```
 
 ```text
-80 of 168 known rules fit 1 invoice equally well. They cannot be told apart yet.
+104 of 216 known rules fit 1 invoice equally well. They cannot be told apart yet.
 
   Tax rounded per unit or per line: half up, half to even, half down, up
+  Tax rounded per unit to half of the smallest coin: half up, half to even,
+      half down
   Tax rounded once per tax rate or once per invoice: up
     Line amounts: any of the 8 known ways
 
 Documented behaviour that is still possible:
   UK VAT Notice 700, 17.5.1, nearest penny
   UK VAT Notice 700, 17.5.2, nearest penny
+  UK VAT Notice 700, 17.5.2, nearest half penny
   Japan National Tax Agency, invoice Q&A 57
   Odoo 19, round per line
-  WooCommerce 11.5 and later, default
+  WooCommerce 11.4.1, prices without tax
   Adobe Commerce, Unit Price
   Adobe Commerce, Row Total
   Adobe Commerce, Total
@@ -66,31 +68,31 @@ Documented behaviour that is still possible:
   OroCommerce, Row Total and Item
   Dynamics 365 Finance, Line
   Dynamics 365 Finance, Total
+  Frappe, Banker's Rounding (legacy), currency with decimals
   Frappe, Banker's Rounding
   Frappe, Commercial Rounding
 
 To narrow it down, make this invoice in the same system (prices without tax):
-  1 x 1.00, tax 20%
-  2 x 1.11, tax 20%
-  3 x 1.22, tax 20%
+  2 x 1.01, tax 20%
+  5 x 1.48, tax 20%
 Then add what it prints to your file. The rules left would be:
    net   tax  total  rules left
-  6.88  1.36   8.24          24
-  6.88  1.37   8.25          24
-  6.88  1.38   8.26          16
-  6.88  1.39   8.27           8
-  6.88  1.41   8.29           8
+  9.42  1.87  11.29          24
+  9.42  1.88  11.30          24
+  9.42  1.89  11.31          24
+  9.42  1.90  11.32          24
+  9.42  1.92  11.34           8
 ```
 
 Make the suggested invoice in the system you are studying, add what it prints to the file, and run
-again. After three such rounds the example is settled:
+again. After three such rounds the example is settled, as in the picture above:
 
 ```sh
 whichround examples/one.json
 ```
 
 ```text
-One known rule fits 4 invoices (168 tried).
+One known rule fits 4 invoices (216 tried).
 
   Tax rounded per line: half up
     Line amounts: each line is rounded: half up
@@ -98,29 +100,40 @@ One known rule fits 4 invoices (168 tried).
 Documented behaviour that is still possible:
   UK VAT Notice 700, 17.5.1, nearest penny
   Odoo 19, round per line
-  WooCommerce 11.5 and later, default
+  WooCommerce 11.4.1, prices without tax
   Adobe Commerce, Row Total
   OroCommerce, Row Total and Item
   Dynamics 365 Finance, Line
+  Frappe, Banker's Rounding (legacy), currency with decimals
   Frappe, Commercial Rounding
 ```
 
 And when the invoices contradict every known rule:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/no-rule-fits-dark.png">
+  <img src="docs/images/no-rule-fits-light.png" width="760" alt="Terminal output of whichround on three invoices that no known rule reproduces. It says that every invoice fits some rule but no single rule fits them all, lists the 136 closest rules by the invoice that each group misses, and ends with exit code 1.">
+</picture>
+
+<details>
+<summary>The same as text</summary>
 
 ```sh
 whichround examples/none.json
 ```
 
 ```text
-No known rule fits (168 tried on 3 invoices).
+No known rule fits (216 tried on 3 invoices).
 Every invoice fits some rule, but no single rule fits them all.
 
-Closest: 112 rules reproduce 2 of 3 invoices.
+Closest: 136 rules reproduce 2 of 3 invoices.
 All but B-1:
-  Tax rounded once per tax rate or once per invoice: half up, half to even, half down
+  Tax rounded once per tax rate or once per invoice: half up, half to even,
+      half down
     Line amounts: any of the 8 known ways
 All but B-2:
-  Tax rounded per unit or per line: half up, half to even, half down
+  Tax rounded per unit or per unit to half of the smallest coin or per line:
+      half up, half to even, half down
     Line amounts: any of the 8 known ways
 All but B-3:
   Tax rounded once per tax rate or once per invoice: up
@@ -129,7 +142,7 @@ All but B-3:
 The cause can be a rule outside the list, a typing error, or a mix of rules.
 ```
 
-All invoices in this repository are invented.
+</details>
 
 ## Input
 
@@ -179,19 +192,26 @@ as binary floats. Unknown keys are refused, so that a typing error cannot change
 The suggested invoice in the JSON report has the same form as the input. Add `printed` and it can go
 straight into your file.
 
-## The rules
+## How it works
 
 A rule says where tax is rounded (per unit, line, tax rate or invoice), in which mode (half up, half to
-even, half down, down, up), and how line amounts are rounded before that.
+even, half down, down, up), and how line amounts are rounded before that. The tool calculates every
+invoice under every rule with exact fractions and keeps the rules that give the printed figures.
+
 [docs/rules.md](docs/rules.md) lists every choice with its source: UK VAT Notice 700, the Japanese tax
 agency's invoice Q&A, Peppol BIS Billing, and the documentation or source code of Stripe Tax, Odoo,
-WooCommerce, Adobe Commerce, OroCommerce, Dynamics 365, GOBL and Frappe. Each was opened and read; the list also
-says what a source leaves open.
+WooCommerce, Adobe Commerce, OroCommerce, Dynamics 365, GOBL and Frappe. Each was opened and read; the
+list also says what a source leaves open.
 
 "Documented behaviour that is still possible" means that a source agrees with at least one remaining
 rule. It does not mean that the invoice came from that product.
 
-## How the next invoice is chosen
+### How the next invoice is chosen
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/next-invoice-dark.png">
+  <img src="docs/images/next-invoice-light.png" width="760" alt="The suggested next invoice: 2 x 1.01 and 5 x 1.48, tax 20%, prices without tax. A table lists the five possible results. Four of them would leave 24 rules, one would leave 8.">
+</picture>
 
 The tool calculates a fixed list of small invoices under all remaining rules and picks the one whose
 largest group of equal results is smallest. It looks first at invoices with only the tax rates that
@@ -202,22 +222,10 @@ thing until an invoice has two rates.
 If no invoice in the list separates the rules, the answer is "not found", which is no proof that they
 always agree.
 
-## What is tested
+If your invoices have more than 8 different tax rates, the search uses the 8 most frequent ones. This
+keeps its time bounded. The rules themselves are always checked against all your lines.
 
-- The totals come from a second calculation in [tests/oracle.py](tests/oracle.py), which shares no code
-  with the tool and uses `decimal` where the tool uses fractions. All 168 rules agree with it on 900
-  random invoices.
-- For every rule, invoices printed by the second calculation keep the true rule among the candidates.
-- For each of the 14,028 pairs of rules, with and without tax in the prices, the suggested invoice gives
-  two different results in the second calculation too. This was done for a currency with two decimals.
-- Starting from one invoice and following the suggestions ends at the true rule for all 168 rules. It
-  took 6 invoices in the median and 8 at most, the first one included.
-- Any order of lines and invoices gives the same report.
-- Worked examples printed in the sources give the documented rule.
-
-Both calculations have the same author, so they can share a misreading of a source.
-
-## Limits
+## What it does not do
 
 - **Only the listed rules.** A fit means "within this list". Rounding line amounts down, cash
   rounding, tax on tax, several taxes on one line and discounts on the whole invoice are not in it.
@@ -233,10 +241,40 @@ Both calculations have the same author, so they can share a misreading of a sour
   does not show that the system calculated with it.
 - **Intermediate precision** such as the four decimals of GOBL's `precise` model counts as exact.
 - **You make the suggested invoice.** If your system cannot issue it, the tool offers no second choice.
+- **Size.** At most 1,000 invoices, 1,000 lines each and 20,000 lines in all.
 
-At most 1,000 invoices, 1,000 lines each and 20,000 lines in all.
+## Similar projects
+
+These start from rules that you already know. whichround starts from the finished invoices and looks for
+the rules. It shares no code with them.
+
+| Project | What it does |
+|---|---|
+| [invoice-rounding-witness](https://github.com/gbesse/invoice-rounding-witness) | Takes a rounding mode that you declare and explains the gap between tax per line and tax per category |
+| [RoundGuard](https://github.com/beibeihk/roundguard) | Takes declared rounding variants and finds the largest gap between them, with an input that shows it, or answers "unknown". A completed maximum is exact on the given grid; whichround only searches. Its input is close in spirit to the suggested invoice here |
+| [receipt-rounding-reconciliation](https://github.com/netcodermike/receipt-rounding-reconciliation) | Compares tax per line with tax per receipt under a chosen mode |
+| [invoice-rounding-ledger](https://github.com/nripankadas07/invoice-rounding-ledger) | Compares tax per line with tax per rate and allocates the difference to the lines |
+
+## Tests
+
+- The totals come from a second calculation in [tests/oracle.py](tests/oracle.py), which shares no code
+  with the tool and uses `decimal` where the tool uses fractions. All 216 rules agree with it on 900
+  random invoices.
+- For every rule, invoices printed by the second calculation keep the true rule among the candidates.
+- For each of the 23,220 pairs of rules, with and without tax in the prices, the suggested invoice gives
+  two different results in the second calculation too. This was done for a currency with two decimals.
+- Starting from one invoice and following the suggestions ends at the true rule for all 216 rules. It
+  took 6 invoices in the median and 8 at most, the first one included.
+- Any order of lines and invoices gives the same report.
+- Worked examples printed in the sources give the documented rule.
+
+Both calculations have the same author, so they can share a misreading of a source.
 
 ## More
 
 [Engineering journal](docs/ENGINEERING_JOURNAL.md) · [Contributing](CONTRIBUTING.md) ·
-[Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT licence](LICENSE)
+[Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+## Licence
+
+[MIT](LICENSE)
