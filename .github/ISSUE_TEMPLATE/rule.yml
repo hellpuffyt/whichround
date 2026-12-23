@@ -1,0 +1,20 @@
+name: Missing rule
+description: A rounding rule that is used somewhere and is not in the list
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Link to the documentation, source code or official text that describes it.
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: What it rounds, where, and in which mode
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A worked example, if the source has one

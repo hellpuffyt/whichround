@@ -1,0 +1,89 @@
+# Engineering journal
+
+Decisions, rejected approaches, mistakes and evidence for version 0.1.0, December 2026.
+
+## 1. Is there room for this tool?
+
+The search was repeated on 23 December 2026, the day the work started: GitHub repositories (about ten
+queries such as "invoice rounding", "tax rounding" and "rounding policy inference"), the full list of PyPI
+names, and web search.
+
+| Project | What was read | Difference |
+|---|---|---|
+| [invoice-rounding-witness](https://github.com/gbesse/invoice-rounding-witness) | README, `core.py` | The user declares the mode. It compares tax per line with tax per category and takes no printed totals |
+| [RoundGuard](https://github.com/beibeihk/roundguard) | README, list of functions | The user declares the variants. It proves the largest gap on a grid and returns an input that attains it |
+| [receipt-rounding-reconciliation](https://github.com/netcodermike/receipt-rounding-reconciliation) | start of the README | Compares per line with per receipt under a chosen mode |
+| [invoice-rounding-ledger](https://github.com/nripankadas07/invoice-rounding-ledger) | start of the README | Compares scopes and allocates the difference |
+
+None of them takes finished invoices and searches for the rule. "None found" is a statement about these
+searches, not about the world.
+
+**The name.** The working name was too close to the first project. `whichround` returned nothing on PyPI,
+npm, crates.io, in GitHub repository names and as a GitHub user, and has no address under .com, .dev, .io
+or .org. GitHub code search finds a file called `whichRound.js` in an unrelated sports site. Web search
+finds no product.
+
+## 2. Which rules, and what counts as a source
+
+Every choice in the list had to come from a page or file that was opened. This changed the list in both
+directions:
+
+- **WooCommerce.** The first note, from memory, was "exact halves go down when prices include tax". The current source says something else: since 11.5.0 the default is half up. The older
+  behaviour was confirmed in the files for 11.4.0 and 10.0.0. Both are in the list.
+- **HMRC** describes a method not planned at all: tax per line rounded down to a tenth of a penny, then the
+  total to a penny. It became the step `line_tenth`, only with `down`, because nothing else is documented.
+- **Peppol, HMRC and Adobe** do not say what happens to an exact half, or which mode applies. The list says
+  "not settled" instead of filling the gap.
+- **Oracle's** page with rounding examples could not be read (the server returned an empty shell), so it is
+  not cited.
+- **Rounding line amounts down** is probably in use somewhere. No source was read, so it is not in the list.
+
+The list is a product of choices: 21 ways to round tax times 8 ways to round amounts. Not every product
+has a source of its own. The report therefore separates "rules that fit" from "documented behaviour that
+is still possible".
+
+HMRC's rounding per unit to a tenth of a penny (17.5.2), GOBL's two extra decimals, and Dynamics 365's
+"tax code combinations" were read and left out.
+
+## 3. Decisions
+
+| Question | Decision |
+|---|---|
+| Decimals or fractions | Fractions. Taking 21% tax out of a price divides by 1.21, which has no exact decimal |
+| JSON numbers | The parser hands over the text of each number, so `0.1` never becomes a binary float |
+| A rule for "calculates with binary floats" | Rejected. It would put floats in a tool that promises exactness, and there is no single float behaviour to model. It is a stated limit |
+| Negative amounts | Refused. Below zero, "half up" can mean away from zero or towards plus infinity |
+| Printed line totals | Not read. A system can print a rounded line and calculate with the unrounded one |
+| Exit code when several rules fit | 3, not 0. A script must not mistake "cannot tell" for an answer |
+| Unknown keys in the input | Refused. A misspelt `discount_percent` would otherwise change the answer silently |
+
+## 4. The suggested invoice
+
+The first grid of small invoices gave only 110 different series of results for 168 rules. The grid was at fault, not the
+rules: discount and price were picked with the same counter, so a 10% discount met only even prices, and
+invoices with several lines never had the same rate twice. The second fault made "per line" look the same
+as "per tax rate". With the pairing shifted, every one of the 168 rules has its own series of results.
+
+A fixed list was chosen over random search, so that the same input gives the same suggestion on every
+machine.
+
+The list is searched in levels. A suggestion is only useful if the user can issue it, so the first level
+uses the tax rates already seen and no discount unless one was seen. This matters because some rules
+really are the same within a level: with 20% tax and prices in whole cents, the tax on a line never ends
+on an exact half cent, so half up and half to even cannot differ per line.
+
+## 5. Evidence
+
+A test that lets the tool print the invoices and then recognise them proves little. All printed totals in
+the tests come from `tests/oracle.py`. It uses `decimal` and the rounding modes of the standard library.
+A decimal quotient such as 1/3 is cut off somewhere, and a sum of such quotients could land next to a
+half instead of on it. So it collects everything over one denominator and divides once.
+
+@EVIDENCE@
+
+## 6. What is not proven
+
+- Both calculations were written by the same author from the same notes.
+- No invoice from a real installation of any named product was used. The link between a product and a rule
+  rests on its documentation or source code.
+- Nobody outside the project has used the tool yet.

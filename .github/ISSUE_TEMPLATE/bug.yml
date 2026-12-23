@@ -1,0 +1,23 @@
+name: Wrong or unclear answer
+description: The report is wrong, or something fails
+body:
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: A small JSON file that shows the problem. Invented invoices only, never real ones.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What whichround printed, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Output of whichround --version, and your Python version
+    validations:
+      required: true
