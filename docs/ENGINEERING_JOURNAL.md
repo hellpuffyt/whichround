@@ -79,7 +79,31 @@ the tests come from `tests/oracle.py`. It uses `decimal` and the rounding modes 
 A decimal quotient such as 1/3 is cut off somewhere, and a sum of such quotients could land next to a
 half instead of on it. So it collects everything over one denominator and divides once.
 
-@EVIDENCE@
+Ten faults were put into copies of the code, one at a time. The unchanged copy passed.
+
+| Fault | Noticed |
+|---|---|
+| Half up behaves as half down | yes |
+| Half to even goes to odd | yes |
+| Up also raises whole amounts | yes |
+| Tax inside a price is calculated as if it were outside | yes |
+| Tenth of a coin becomes a hundredth when the sum is scaled back | yes |
+| Fixed discount is not rounded together with the percentage | yes |
+| A rule that misses one invoice still counts as fitting | yes |
+| Price and discount use one counter again | yes |
+| Lines never share a rate when several rates are known | not at first; a test was added, then yes |
+| Lines are not sorted when read | no, because sorting changed nothing. The sorting was removed |
+
+Runs of the full test suite on the development machine (macOS, Apple silicon, at low priority beside
+other work, so the times say little):
+
+```text
+Python 3.10: 229 passed in 137.02s (0:02:17)
+Python 3.12: 229 passed in 151.33s (0:02:31)
+Python 3.14: 229 passed in 84.73s (0:01:24)
+```
+
+The workflow file for GitHub Actions has not run yet. Linux and Windows are untested until it does.
 
 ## 6. What is not proven
 
