@@ -250,6 +250,13 @@ def rules_markdown() -> str:
             "nearest. After these three the sum is rounded down, as UK VAT Notice 700 describes. `unit_half` "
             "never rounds the tax of a taxed unit to nil.",
             "",
+            "Two gaps in paragraph 17.5.2 of that notice, on VAT per unit:",
+            "",
+            "- It also allows three decimals of a pound: 0.0024 pounds become 0.002. No rule here does that.",
+            "- It forbids nil when rounding to the nearest penny, but its only example, 0.0024 to 0.005 "
+            "pounds, is for the half penny. `unit` has no such floor. If it rounds the tax of a taxed unit "
+            "to nil, the entry for the nearest penny is not offered.",
+            "",
             "## How line amounts are rounded",
             "",
             *table([("Name", "Meaning"), *((f"`{k}`", v) for k, v in AMOUNT_STEPS.items())]),
@@ -308,6 +315,9 @@ def _run(argv: Sequence[str] | None) -> int:
     parser.add_argument("--rules", action="store_true", help="print the known rules and their sources")
     parser.add_argument("--version", action="version", version=f"whichround {__version__}")
     args = parser.parse_args(argv)
+    if sys.stdout is None or (args.file == "-" and sys.stdin is None):  # Closed by the caller, as with >&-
+        print("whichround: standard input or output is closed", file=sys.stderr)
+        return 2
     if args.rules:
         print(rules_markdown())
         return 0

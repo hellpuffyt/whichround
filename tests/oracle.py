@@ -22,6 +22,21 @@ def cents(value, mode, decimals):
     return value.quantize(D(1).scaleb(-decimals), MODE[mode], CONTEXT)
 
 
+def woocommerce_totals(invoice, decimals):
+    """WooCommerce 11.4.1, from calculate_item_totals: tax and net of a line are rounded apart."""
+    with decimal.localcontext(CONTEXT):
+        included = invoice["prices_include_tax"]
+        net = tax = D(0)
+        for line in invoice["lines"]:
+            keep = (100 - D(line.get("discount_percent", "0"))) / 100
+            amount = D(line["quantity"]) * D(line["unit_price"]) * keep - D(line.get("discount", "0"))
+            rate = D(line["tax_rate"])
+            over = 100 + rate if included else D(100)
+            tax += cents(amount * rate / over, "half_down" if included else "half_up", decimals)
+            net += cents(amount * 100 / over if included else amount, "half_up", decimals)
+        return {"net": str(net), "tax": str(tax), "total": str(net + tax)}
+
+
 def invoice_totals(invoice, decimals, tax_step, tax_mode, amount_step, amount_mode):
     with decimal.localcontext(CONTEXT):
         included = invoice["prices_include_tax"]

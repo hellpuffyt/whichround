@@ -6,7 +6,7 @@ produced the invoices you already have.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/one-rule-fits-dark.png">
-  <img src="docs/images/one-rule-fits-light.png" width="760" alt="Terminal output of whichround on four invoices. One known rule out of 216 fits: tax rounded per line, half up, after each line amount is rounded half up. Below it, the documented products that behave this way, such as Odoo 19 with rounding per line and WooCommerce 11.4.1 with prices without tax.">
+  <img src="docs/images/one-rule-fits-light.png" width="760" alt="Terminal output of whichround on four invoices. One known rule out of 216 fits: tax rounded per line, half up, after each line amount is rounded half up. Below it, the documented products that behave this way, such as Odoo 19 with rounding per line and Adobe Commerce with Row Total.">
 </picture>
 
 You give it a few finished invoices: lines, tax rates and the printed totals. It tries 216 rules and
@@ -100,7 +100,6 @@ One known rule fits 4 invoices (216 tried).
 Documented behaviour that is still possible:
   UK VAT Notice 700, 17.5.1, nearest penny
   Odoo 19, round per line
-  WooCommerce 11.4.1, prices without tax
   Adobe Commerce, Row Total
   OroCommerce, Row Total and Item
   Dynamics 365 Finance, Line
@@ -229,6 +228,13 @@ keeps its time bounded. The rules themselves are always checked against all your
 
 - **Only the listed rules.** A fit means "within this list". Rounding line amounts down, cash
   rounding, tax on tax, several taxes on one line and discounts on the whole invoice are not in it.
+- **WooCommerce only with whole cents.** It taxes the unrounded line but adds up rounded lines, and
+  no rule here combines the two. So its name is offered only if no line, before or after its discount,
+  has a fraction of a cent. For other invoices the missing name does not rule WooCommerce out, and its
+  true totals may fit no rule.
+- **Two gaps in UK VAT Notice 700, 17.5.2.** VAT per unit to three decimals of a pound (£0.0024 becomes
+  £0.002) is not in the list. For the nearest penny the notice forbids nil without an example of what to
+  charge instead, so that entry is not offered when a taxed unit would get nil.
 - **Exact decimals.** Some of the products named here calculate with binary floats. Near an exact half
   cent they can print a figure that differs from their own rule. Then the tool may drop the true rule
   or report that none fits.
@@ -245,8 +251,8 @@ keeps its time bounded. The rules themselves are always checked against all your
 
 ## Similar projects
 
-These start from rules that you already know. whichround starts from the finished invoices and looks for
-the rules. It shares no code with them.
+The first four start from rules that you already know. tekikaku starts from a finished invoice, as
+whichround does, but asks whether it follows the Japanese rules. whichround shares no code with them.
 
 | Project | What it does |
 |---|---|
@@ -254,6 +260,7 @@ the rules. It shares no code with them.
 | [RoundGuard](https://github.com/beibeihk/roundguard) | Takes declared rounding variants and finds the largest gap between them, with an input that shows it, or answers "unknown". A completed maximum is exact on the given grid; whichround only searches. Its input is close in spirit to the suggested invoice here |
 | [receipt-rounding-reconciliation](https://github.com/netcodermike/receipt-rounding-reconciliation) | Compares tax per line with tax per receipt under a chosen mode |
 | [invoice-rounding-ledger](https://github.com/nripankadas07/invoice-rounding-ledger) | Compares tax per line with tax per rate and allocates the difference to the lines |
+| [tekikaku](https://github.com/Thomasbonh/tekikaku) | Checks a Japanese invoice, from text or PDF, for its six required particulars. It tells whether the tax fits one rounding per rate, down, up or half up, and if not, names rounding per line as the probable cause. It also checks registration numbers and dates, which whichround does not. whichround compares more rules, for any tax rate and over several invoices, and suggests the next one |
 
 ## Tests
 

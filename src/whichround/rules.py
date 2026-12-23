@@ -77,6 +77,8 @@ class Source:
     has_decimals: bool | None = None
     # Set if the text forbids rounding the tax of a taxed unit to nil.
     forbids_nil: bool = False
+    # Set if the program follows a listed rule only while no line has a fraction of the smallest coin.
+    whole_lines_only: bool = False
 
     def allows(self, rule: Rule) -> bool:
         return all(
@@ -141,7 +143,7 @@ SOURCES = (
         "UK VAT Notice 700, 17.5.2, nearest penny",
         _HMRC,
         "VAT per unit is rounded to the nearest penny, but never to nil on a taxed unit. "
-        "The text does not settle exact halves.",
+        "The text does not settle exact halves, nor what to charge instead of nil.",
         ("unit",),
         _NEAREST,
         forbids_nil=True,
@@ -202,18 +204,27 @@ SOURCES = (
         "WooCommerce 11.4.1, prices without tax",
         _WOO + "class-woocommerce.php",
         f"Tax is rounded [per line]({_WOO}traits/trait-wc-item-totals.php), unless rounding at subtotal "
-        "level is switched on. Exact halves go up when prices are entered without tax.",
+        "level is switched on. Exact halves go up when prices are entered without tax. The tax comes from "
+        f"[the unrounded line]({_WOO}class-wc-cart-totals.php), while rounded lines are added up; no rule "
+        "here combines the two. So this entry is offered only if no line, before or after its discount, "
+        "has a fraction of the smallest coin.",
+        ("line",),
+        ("half_up",),
         ("line",),
         ("half_up",),
         prices_include_tax=False,
+        whole_lines_only=True,
     ),
     Source(
         "WooCommerce 11.4.1, prices with tax",
         _WOO + "class-woocommerce.php",
-        "The same, but exact halves of tax go down when prices are entered with tax.",
+        "The same, with the same limit, but exact halves of tax go down when prices are entered with tax.",
         ("line",),
         ("half_down",),
+        ("line",),
+        ("half_up",),
         prices_include_tax=True,
+        whole_lines_only=True,
     ),
     Source(
         "Adobe Commerce, Unit Price",
@@ -403,6 +414,17 @@ def _tax(invoice: Invoice, step: str, mode: str, amounts: tuple[tuple[Fraction, 
         parts.extend(taxes)
     # For tenths and halves of a penny the source describes one way to a whole penny: down.
     return round_to_int(sum(parts, Fraction(0)), "down" if step in _STEP_MODES else mode)
+
+
+def lines_are_whole(invoice: Invoice) -> bool:
+    """Whether every line is a whole number of minor units, both before and after its discount."""
+    scale = 10**invoice.decimals
+    for line in invoice.lines:
+        gross = line.quantity * line.unit_price * scale
+        discount = gross * line.discount_percent / 100 + line.discount * scale
+        if gross.denominator != 1 or discount.denominator != 1:
+            return False
+    return True
 
 
 def unit_tax_becomes_nil(invoice: Invoice, rule: Rule) -> bool:

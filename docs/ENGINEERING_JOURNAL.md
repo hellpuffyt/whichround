@@ -15,8 +15,12 @@ names, and web search.
 | [receipt-rounding-reconciliation](https://github.com/netcodermike/receipt-rounding-reconciliation) | README, list of functions | Compares per line with per receipt under a chosen mode |
 | [invoice-rounding-ledger](https://github.com/nripankadas07/invoice-rounding-ledger) | README, list of functions | Compares scopes and allocates the difference |
 
-None of them takes finished invoices and searches for the rule. "None found" is a statement about these
-searches, not about the world.
+A reviewer later pointed to [tekikaku](https://github.com/Thomasbonh/tekikaku) (README and `lib/tax.ts`
+read), which this search had missed. It takes a finished Japanese invoice and tests its tax against one
+rounding per rate, in three modes.
+
+None of them searches a wider list of rules for the ones that fit several invoices. "None found" is a
+statement about these searches, not about the world.
 
 **The name.** The working name was too close to the first project. `whichround` returned nothing on PyPI,
 npm, crates.io, in GitHub repository names and as a GitHub user, and has no address under .com, .dev, .io
@@ -130,6 +134,26 @@ Ten faults were put into copies of the changed code, one at a time. Nine were no
 total of half pennies that was not rounded down was noticed by the second calculation only, so a line was
 added to the test of the half pennies.
 
+### A second review
+
+Each point was reproduced before anything was changed.
+
+| Found | Change |
+|---|---|
+| WooCommerce 11.4.1 was offered for totals that it cannot print. It taxes the unrounded line but adds up rounded lines: 1.215 and 0.496 at 19% give net 1.72 and tax 0.32, not 0.33 | Its two entries are offered only if every line is a whole number of cents before and after its discount. The step for amounts is now filled in |
+| Rounding per unit to three decimals of a pound (17.5.2) was left out, and only this journal said so | Said in the list of rules and in the README |
+| 17.5.2 forbids nil, but its example covers only the half penny | Said in the same places. No rule was made up for the penny |
+| A closed standard output ended in a traceback, and `--rules` ended with 0 | A plain message and exit code 2, also for a closed standard input |
+| tekikaku was missing from the similar projects | Added |
+
+A new step for WooCommerce was considered and rejected. With tax in the prices it needs a second one: net
+and tax are taken from the unrounded line and rounded apart, so 1.215 with 19% inside is charged as 1.21,
+where every rule here charges 1.22. For whole cents nothing is lost: net and tax then always add up to the
+line. A short calculation written from the WooCommerce source (`woocommerce_totals` in `tests/oracle.py`)
+prints 400 random invoices, and the name must appear exactly for those with whole lines.
+
+The first example lost the name WooCommerce, because one of its discounted lines is 4.675.
+
 ## 7. What is not proven
 
 - Both calculations were written by the same author from the same notes.
@@ -137,5 +161,7 @@ added to the test of the half pennies.
   rests on its documentation or source code.
 - For ties between two half pennies, and for the final total after 17.5.2, the notice gives no rule of its
   own. The list has all three "nearest" modes and rounds the total down, as 17.5 allows.
+- WooCommerce was read and calculated by hand, not run. Coupons, fees, shipping and several taxes on one
+  line were not covered.
 - Odoo's rounding was read in the source for one tax per line and one currency.
 - Nobody outside the project has used the tool yet.

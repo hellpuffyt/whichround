@@ -9,7 +9,7 @@ from fractions import Fraction
 from itertools import chain
 
 from whichround.invoice import Invoice, Line, Observation
-from whichround.rules import CATALOGUE, SOURCES, Rule, Source, results, unit_tax_becomes_nil
+from whichround.rules import CATALOGUE, SOURCES, Rule, Source, lines_are_whole, results, unit_tax_becomes_nil
 
 EXTRA_RATES = tuple(Fraction(rate) for rate in (5, 10, 12, 20, 25))
 DISCOUNTS = tuple(Fraction(percent) for percent in ("10", "5", "12.5", "15"))
@@ -35,6 +35,7 @@ def fitting(observations: Sequence[Observation]) -> list[Rule]:
 def consistent_sources(rules: Sequence[Rule], observations: Sequence[Observation]) -> list[Source]:
     kinds = {o.invoice.prices_include_tax for o in observations}
     has_decimals = observations[0].invoice.decimals > 0
+    whole = all(lines_are_whole(o.invoice) for o in observations)
 
     def possible(source: Source, rule: Rule) -> bool:
         return source.allows(rule) and not (
@@ -46,6 +47,7 @@ def consistent_sources(rules: Sequence[Rule], observations: Sequence[Observation
         for source in SOURCES
         if (source.prices_include_tax is None or kinds == {source.prices_include_tax})
         and source.has_decimals in (None, has_decimals)
+        and (whole or not source.whole_lines_only)
         and any(possible(source, rule) for rule in rules)
     ]
 

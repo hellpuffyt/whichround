@@ -118,6 +118,16 @@ def test_unreadable_files_exit_with_2(tmp_path, capsys):
     assert stopped.value.code == 2
 
 
+@pytest.mark.parametrize(
+    "arguments, closed", [(["examples/one.json"], "stdout"), (["--rules"], "stdout"), (["-"], "stdin")]
+)
+def test_a_closed_stream_ends_with_a_plain_message(request, capsys, monkeypatch, arguments, closed):
+    monkeypatch.chdir(request.config.rootpath)
+    monkeypatch.setattr(sys, closed, None)
+    assert main(arguments) == 2
+    assert capsys.readouterr().err == "whichround: standard input or output is closed\n"
+
+
 def test_a_crash_is_not_mistaken_for_no_rule_fits(request, capsys, monkeypatch):
     monkeypatch.setattr("whichround.cli.report", lambda _: 1 / 0)
     assert main([str(request.config.rootpath / "examples/one.json")]) == 2

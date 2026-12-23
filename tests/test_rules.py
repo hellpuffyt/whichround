@@ -2,9 +2,11 @@
 
 import random
 import re
+from decimal import Decimal
 
 import pytest
 from helpers import observe, printed, random_invoice
+from oracle import woocommerce_totals
 
 from whichround.cli import rules_markdown
 from whichround.infer import consistent_sources, fitting
@@ -142,6 +144,41 @@ def test_woocommerce_sends_halves_up_without_tax_in_the_price_and_down_with_it()
     assert inside in names(True, half, {"tax": "0.01"})
     assert not {without, inside} & names(True, half, {"tax": "0.02"})
     assert not any(re.search(r"WooCommerce.*(later|earlier)", source.name) for source in SOURCES)
+
+
+def test_woocommerce_is_not_named_when_a_line_has_a_fraction_of_a_cent():
+    pair = lines(("1", "1.215"), ("1", "0.496"), rate="19")
+    real = {"net": "1.72", "tax": "0.32", "total": "2.04"}  # tax from 1.215 and 0.496: 0.23 + 0.09
+    assert woocommerce_totals({"prices_include_tax": False, "lines": pair}, 2) == real
+    for figures in (real, {"net": "1.72", "tax": "0.33"}):
+        assert not {name for name in names(False, pair, figures) if name.startswith("Woo")}
+    one = lines(("1", "1.215"), rate="19")
+    real = {"net": "1.02", "tax": "0.19", "total": "1.21"}  # every rule here charges 1.22
+    assert woocommerce_totals({"prices_include_tax": True, "lines": one}, 2) == real
+    assert not fitting(observe([{"prices_include_tax": True, "lines": one, "printed": real}]))
+    # 2 x 1.215 is whole, but WooCommerce does not round the unit price, which would give 2.44.
+    assert not {
+        name for name in names(False, lines(("2", "1.215"), rate="19"), {"net": "2.44"}) if "Woo" in name
+    }
+
+
+def test_woocommerce_is_named_for_all_its_invoices_with_whole_lines():
+    rng = random.Random(11)
+    named = 0
+    for _ in range(400):
+        invoice = random_invoice(rng)
+        whole = True
+        for line in invoice["lines"]:  # A fixed discount in these invoices is always whole.
+            gross = Decimal(line["quantity"]) * Decimal(line["unit_price"]) * 100
+            off = gross * Decimal(line.get("discount_percent", "0")) / 100
+            whole = whole and gross % 1 == 0 and off % 1 == 0
+        found = names(invoice["prices_include_tax"], invoice["lines"], woocommerce_totals(invoice, 2))
+        kind = "with" if invoice["prices_include_tax"] else "without"
+        assert {n for n in found if "Woo" in n} == (
+            {f"WooCommerce 11.4.1, prices {kind} tax"} if whole else set()
+        )
+        named += whole
+    assert 50 < named < 350
 
 
 def test_odoo_default_is_not_the_method_per_line():
