@@ -36,7 +36,7 @@ python3 -m venv .venv
 pip install .
 ```
 
-On Windows, use `py` instead of `python3` and activate with `.venv\Scripts\activate`.
+On Windows, use `py` if `python3` is not found, and activate with `.venv\Scripts\activate`.
 
 ## A 60-second example
 

@@ -159,13 +159,14 @@ The first example lost the name WooCommerce, because one of its discounted lines
 ### A third review
 
 A separate review of the finished version. Its own calculation, in integers, agreed with all 216 rules on
-4,000 random invoices. Each point was reproduced before anything was changed.
+4,000 random invoices. The suggestions, the example and the output errors below were reproduced. The other
+two points were read in the code, not run.
 
 | Found | Change |
 |---|---|
 | The suggested invoice was chosen by net, tax and total, even if the invoices print only one of them. With only the total and tax in the prices, all six promised results had the total 12.84, and the same invoice was suggested again for ever | Only the printed figures count. If no invoice separates the rules by them, the report names the missing figures |
 | "One known rule fits" sounded certain. The four invoices of the first example are also what `woocommerce_totals` prints, which is not one of the 216 rules. A fifth, 1 x 1.01 less 15% at 25% tax, gives 0.86, 0.21 and 1.07, and then no listed rule fits | The report, the JSON and the README say that one of the listed rules fits, that others can too, and to check more invoices |
-| An output that cannot be written ended in a traceback and exit code 120, and so did `--help` into a pipe that closes early | One line and exit code 2 for the first, silence and 0 for the second |
+| An output that cannot be written ended in a traceback and exit code 120. `--help` into a pipe that closes early printed a message and ended with 120 too | One line and exit code 2 for the first, silence and 0 for the second |
 | Two choices were only in the code: tax per unit starts from the unrounded amount, and the sum of the amounts is rounded in the mode for amounts | Said in the list of rules |
 | Limits on size are checked after the file is read | Said in the README. A limit in bytes was not added: it could refuse a valid file |
 
