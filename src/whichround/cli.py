@@ -21,8 +21,12 @@ from whichround.invoice import InputError, Invoice, Observation, parse
 from whichround.rules import AMOUNT_MODES, AMOUNT_STEPS, CATALOGUE, MODES, SOURCES, TAX_STEPS, Rule
 
 EXIT_CODES = {"one": 0, "none": 1, "several": 3}
+ONE_RULE_NOTE = (
+    "Other rules, outside this list, can give the same totals.",
+    "Check it on more invoices.",
+)
 EXIT_HELP = """exit codes:
-  0  exactly one known rule fits
+  0  exactly one of the listed rules fits; rules outside the list can fit too
   1  no known rule fits
   2  the input or the call is wrong
   3  several rules fit and cannot be told apart
@@ -86,6 +90,10 @@ def _wrong_sums(observations: Sequence[Observation]) -> list[Observation]:
     ]
 
 
+def _and(names: Sequence[str]) -> str:
+    return ", ".join([*names[:-2], " and ".join(names[-2:])])
+
+
 def _suggestion_text(suggestion: Suggestion, search: Search) -> list[str]:
     invoice = suggestion.invoice
     kind = "with" if invoice.prices_include_tax else "without"
@@ -97,16 +105,16 @@ def _suggestion_text(suggestion: Suggestion, search: Search) -> list[str]:
     adds = " and ".join(_adds(suggestion))
     if adds:
         lines.append(
-            f"It uses {adds} that your invoices do not have. The remaining rules agreed on all "
-            f"{search.tried_similar} invoices tried without that."
+            f"It uses {adds} that your invoices do not have. The remaining rules agreed on the "
+            f"{_and(suggestion.figures)} of all {search.tried_similar} invoices tried without that."
         )
-    lines.append("Then add what it prints to your file. The rules left would be:")
+    lines.append(f"Then add the {_and(suggestion.figures)} it prints to your file. The rules left would be:")
     rows = [
         [*(_money(value, invoice.decimals) for value in totals), str(len(rules))]
         for totals, rules in suggestion.outcomes
     ]
-    table = [["net", "tax", "total", "rules left"], *rows]
-    widths = [max(len(row[column]) for row in table) for column in range(4)]
+    table = [[*suggestion.figures, "rules left"], *rows]
+    widths = [max(map(len, column)) for column in zip(*table, strict=True)]
     lines += [
         "  " + "  ".join(cell.rjust(width) for cell, width in zip(row, widths, strict=True)) for row in table
     ]
@@ -191,7 +199,13 @@ def report(observations: Sequence[Observation]) -> tuple[dict[str, Any], list[st
     sources = consistent_sources(rules, observations)
     data["consistent_sources"] = [{"name": s.name, "url": s.url} for s in sources]
     if status == "one":
-        text = [f"One known rule fits {invoices} ({len(CATALOGUE)} tried).", "", *_describe(rules)]
+        data["note"] = " ".join(ONE_RULE_NOTE)
+        text = [
+            f"One of the {len(CATALOGUE)} listed rules fits {invoices}.",
+            *ONE_RULE_NOTE,
+            "",
+            *_describe(rules),
+        ]
     else:
         text = [
             f"{len(rules)} of {len(CATALOGUE)} known rules fit {invoices} equally well. "
@@ -205,12 +219,13 @@ def report(observations: Sequence[Observation]) -> tuple[dict[str, Any], list[st
         search = suggest(rules, observations)
         found = search.suggestion
         data["search"] = {"tried_with_same_features": search.tried_similar, "tried": search.tried}
+        data["search"]["missing_figures"] = list(search.missing)
         data["suggestion"] = found and {
             "adds": _adds(found),
             "invoice": _invoice_json(found.invoice),
             "outcomes": [
                 {
-                    **dict(zip(("net", "tax", "total"), (_money(v, decimals) for v in totals), strict=True)),
+                    **dict(zip(found.figures, (_money(v, decimals) for v in totals), strict=True)),
                     "candidates": [rule.id for rule in group],
                 }
                 for totals, group in found.outcomes
@@ -218,6 +233,14 @@ def report(observations: Sequence[Observation]) -> tuple[dict[str, Any], list[st
         }
         if found:
             text += _suggestion_text(found, search)
+        elif search.missing:
+            text += [
+                "",
+                f"No invoice that separates them by the printed {_and(search.figures)} was found among "
+                f"{search.tried} tried.",
+                f"The {' or the '.join(search.missing)} could: add one of them to an invoice in your file "
+                "and run again.",
+            ]
         else:
             text += [
                 "",
@@ -252,6 +275,10 @@ def rules_markdown() -> str:
             "nearest. After these three the sum is rounded down, as UK VAT Notice 700 describes. `unit_half` "
             "never rounds the tax of a taxed unit to nil.",
             "",
+            "Tax per unit starts from the amount of the line after its discount, divided by the quantity. "
+            "That amount is not rounded first, even if the rule rounds line amounts. Only `unit` in the "
+            "table for amounts changes it, because it rounds the price itself.",
+            "",
             "Two gaps in paragraph 17.5.2 of that notice, on VAT per unit:",
             "",
             "- It also allows three decimals of a pound: 0.0024 pounds become 0.002. No rule here does that.",
@@ -265,7 +292,8 @@ def rules_markdown() -> str:
             "`discount` follows the Peppol limit of two decimals for both the allowance and the line; the "
             "order of the two roundings is this project's reading. For `unit`, the source rounds the unit "
             "price; taking a percentage discount off first is also a reading. "
-            "The sum is rounded once more at the end. The mode for amounts can differ from the mode for tax. "
+            "The sum is rounded once more at the end, in the mode for amounts, also for `exact`. "
+            "That mode can differ from the mode for tax. "
             f"It is one of {limits(AMOUNT_MODES)}.",
             "",
             "## Modes",
@@ -296,17 +324,18 @@ def rules_markdown() -> str:
     ).rstrip()
 
 
-def _show(answer: str) -> None:
+def _show(answer: str, end: str = "\n") -> None:
     # A name that the terminal's encoding lacks is escaped instead of ending the run.
     encoding = sys.stdout.encoding or "utf-8"
     try:
-        print(answer.encode(encoding, "backslashreplace").decode(encoding), flush=True)
+        print(answer.encode(encoding, "backslashreplace").decode(encoding), end=end, flush=True)
     except OSError as error:
-        # The reader has left, as `head` does. Windows can report that as EINVAL.
-        if error.errno not in (errno.EPIPE, errno.EINVAL):
-            raise
         # Python flushes once more when it ends, which must not fail again.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        # The reader has left, as `head` does. Windows can report that as EINVAL.
+        if error.errno not in (errno.EPIPE, errno.EINVAL):
+            print(f"whichround: cannot write the answer: {error.strerror}", file=sys.stderr)
+            raise SystemExit(2) from error
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -329,7 +358,12 @@ def _run(argv: Sequence[str] | None) -> int:
     parser.add_argument("--json", action="store_true", help="print the answer as JSON")
     parser.add_argument("--rules", action="store_true", help="print the known rules and their sources")
     parser.add_argument("--version", action="version", version=f"whichround {__version__}")
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
+        if sys.stdout is not None:
+            _show("", end="")  # --help and --version are still waiting to be written.
+        raise
     if sys.stdout is None or (args.file == "-" and sys.stdin is None):  # Closed by the caller, as with >&-
         print("whichround: standard input or output is closed", file=sys.stderr)
         return 2

@@ -21,7 +21,7 @@ COMMANDS = {
     "no-rule-fits": 'whichround examples/none.json; echo "exit code $?"',
     "next-invoice": "whichround examples/several.json | tail -n 11",
 }
-SOCIAL = "whichround examples/one.json | head -n 4"
+SOCIAL = "whichround examples/one.json | head -n 6"
 THEMES = {
     "light": {"back": "#f6f8fa", "text": "#1f2328", "good": "#116329", "bad": "#b42318"},
     "dark": {"back": "#161b22", "text": "#d7dde5", "good": "#8ddb8c", "bad": "#ff9e8f"},
@@ -42,7 +42,7 @@ def rows(text: str, theme: dict[str, str]) -> list[str]:
     """One HTML line for each line on the screen."""
     lines = []
     for line in text.split("\n"):
-        good = line.startswith(("One known rule", "To narrow it down"))
+        good = line.startswith(("One of the", "To narrow it down"))
         bad = line.startswith(("No known rule", "exit code"))
         colour = theme["good" if good else "bad" if bad else "text"]
         for start in range(0, max(len(line), 1), COLUMNS):

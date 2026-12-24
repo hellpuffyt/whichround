@@ -6,13 +6,14 @@ produced the invoices you already have.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/one-rule-fits-dark.png">
-  <img src="docs/images/one-rule-fits-light.png" width="760" alt="Terminal output of whichround on four invoices. One known rule out of 216 fits: tax rounded per line, half up, after each line amount is rounded half up. Below it, the documented products that behave this way, such as Odoo 19 with rounding per line and Adobe Commerce with Row Total.">
+  <img src="docs/images/one-rule-fits-light.png" width="760" alt="Terminal output of whichround on four invoices. One of the 216 listed rules fits, and it says that rules outside the list can give the same totals. The rule: tax rounded per line, half up, after each line amount is rounded half up. Below it, the documented products that behave this way, such as Odoo 19 with rounding per line and Adobe Commerce with Row Total.">
 </picture>
 
 You give it a few finished invoices: lines, tax rates and the printed totals. It tries 216 rules and
 answers one of three things:
 
-- **One rule fits.** It names the rule.
+- **One rule fits.** It names the rule. That means one of the 216 listed rules. A rule outside the list
+  can give the same totals, so check the answer on more invoices.
 - **Several fit.** It says that it cannot tell them apart, and suggests the next invoice to make so
   that you can.
 - **None fits.** It says so, and shows which rules come closest.
@@ -35,7 +36,7 @@ python3 -m venv .venv
 pip install .
 ```
 
-On Windows, activate with `.venv\Scripts\activate`.
+On Windows, use `py` instead of `python3` and activate with `.venv\Scripts\activate`.
 
 ## A 60-second example
 
@@ -75,7 +76,7 @@ Documented behaviour that is still possible:
 To narrow it down, make this invoice in the same system (prices without tax):
   2 x 1.01, tax 20%
   5 x 1.48, tax 20%
-Then add what it prints to your file. The rules left would be:
+Then add the net, tax and total it prints to your file. The rules left would be:
    net   tax  total  rules left
   9.42  1.87  11.29          24
   9.42  1.88  11.30          24
@@ -85,14 +86,16 @@ Then add what it prints to your file. The rules left would be:
 ```
 
 Make the suggested invoice in the system you are studying, add what it prints to the file, and run
-again. After three such rounds the example is settled, as in the picture above:
+again. After three such rounds the example is down to one listed rule, as in the picture above:
 
 ```sh
 whichround examples/one.json
 ```
 
 ```text
-One known rule fits 4 invoices (216 tried).
+One of the 216 listed rules fits 4 invoices.
+Other rules, outside this list, can give the same totals.
+Check it on more invoices.
 
   Tax rounded per line: half up
     Line amounts: each line is rounded: half up
@@ -183,10 +186,12 @@ as binary floats. Unknown keys are refused, so that a typing error cannot change
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Exactly one known rule fits |
+| 0 | Exactly one of the listed rules fits. Rules outside the list can fit too |
 | 1 | No known rule fits |
 | 2 | The input or the call is wrong |
 | 3 | Several rules fit and cannot be told apart |
+
+If one rule fits, the JSON report has a `note` that says the same about rules outside the list.
 
 The suggested invoice in the JSON report has the same form as the input. Add `printed` and it can go
 straight into your file.
@@ -218,6 +223,15 @@ yours have, and with discounts only if yours have them. If nothing there separat
 discount, then a tax rate, and says so. For example, "per tax rate" and "per invoice" are the same
 thing until an invoice has two rates.
 
+It compares only the figures that your invoices print. If they show just the total, two rules count as
+separated only if their totals differ. The report names the figures to add. If some invoices print more
+figures than others, the figures that all of them print come first, then the figures that any of them
+prints.
+
+One figure is not always enough. With tax in the prices, the total never shows how the tax was rounded.
+Then the answer says that no invoice was found and names the missing figures, in the JSON report as
+`missing_figures`. One of them is enough. Add it to an invoice and run again.
+
 If no invoice in the list separates the rules, the answer is "not found", which is no proof that they
 always agree.
 
@@ -226,12 +240,14 @@ keeps its time bounded. The rules themselves are always checked against all your
 
 ## What it does not do
 
-- **Only the listed rules.** A fit means "within this list". Rounding line amounts down, cash
+- **Only the listed rules.** A fit means "within this list", also when exactly one rule fits. A system
+  with a rule outside the list can print the same totals on your invoices and a different one on the
+  next. More invoices make that less likely, but never prove the rule. Rounding line amounts down, cash
   rounding, tax on tax, several taxes on one line and discounts on the whole invoice are not in it.
 - **WooCommerce only with whole cents.** It taxes the unrounded line but adds up rounded lines, and
   no rule here combines the two. So its name is offered only if no line, before or after its discount,
   has a fraction of a cent. For other invoices the missing name does not rule WooCommerce out, and its
-  true totals may fit no rule.
+  true totals may fit no rule, or a different one.
 - **Two gaps in UK VAT Notice 700, 17.5.2.** VAT per unit to three decimals of a pound (£0.0024 becomes
   £0.002) is not in the list. For the nearest penny the notice forbids nil without an example of what to
   charge instead, so that entry is not offered when a taxed unit would get nil.
@@ -247,7 +263,8 @@ keeps its time bounded. The rules themselves are always checked against all your
   does not show that the system calculated with it.
 - **Intermediate precision** such as the four decimals of GOBL's `precise` model counts as exact.
 - **You make the suggested invoice.** If your system cannot issue it, the tool offers no second choice.
-- **Size.** At most 1,000 invoices, 1,000 lines each and 20,000 lines in all.
+- **Size.** At most 1,000 invoices, 1,000 lines each and 20,000 lines in all. This is checked after the whole file
+  is read, so a file of several gigabytes can use up the memory.
 
 ## Similar projects
 
@@ -269,9 +286,12 @@ whichround does, but asks whether it follows the Japanese rules. whichround shar
   random invoices.
 - For every rule, invoices printed by the second calculation keep the true rule among the candidates.
 - For each of the 23,220 pairs of rules, with and without tax in the prices, the suggested invoice gives
-  two different results in the second calculation too. This was done for a currency with two decimals.
-- Starting from one invoice and following the suggestions ends at the true rule for all 216 rules. It
-  took 6 invoices in the median and 8 at most, the first one included.
+  two different results in the second calculation too. This was done for a currency with two decimals and
+  invoices that print net, tax and total.
+- Starting from one invoice and following the suggestions ends at the true rule for all 216 rules, if the
+  invoices print net, tax and total. It took 6 invoices in the median and 8 at most, the first one included.
+- With only one printed figure, every suggestion leaves fewer rules, until one is left or the report names
+  the missing figures. This was done for eight of the rules in four cases.
 - Any order of lines and invoices gives the same report.
 - Worked examples printed in the sources give the documented rule.
 

@@ -61,7 +61,9 @@ def test_true_rule_always_stays(rule):
 
 @pytest.mark.parametrize("include_tax", [False, True], ids=["without tax", "with tax"])
 def test_every_pair_gets_an_invoice_that_separates_it(remembered, include_tax):
-    start = observe([{**START, "prices_include_tax": include_tax, "printed": {"total": "1.20"}}])
+    start = observe(
+        [{**START, "prices_include_tax": include_tax, "printed": {"net": "1.00", "total": "1.20"}}]
+    )
     checked = {}
     for pair in combinations(CATALOGUE, 2):
         suggestion = suggest(pair, start).suggestion
@@ -103,6 +105,66 @@ def test_following_the_suggestions_ends_at_the_true_rule(remembered, include_tax
     assert (sorted(needed)[len(needed) // 2], max(needed)) == (6, 8)
 
 
+@pytest.mark.parametrize(
+    "figure, include_tax, settled",
+    # With tax in the prices the total never shows how tax was rounded. Without it, the net never does.
+    [("total", True, False), ("tax", True, False), ("net", False, False), ("total", False, True)],
+)
+def test_suggestions_use_only_the_printed_figure(remembered, figure, include_tax, settled):
+    def only(invoice, truth):
+        done = printed(invoice, truth)
+        return {**done, "printed": {figure: done["printed"][figure]}}
+
+    others = sorted({"net", "tax", "total"} - {figure})
+    ends = set()
+    for truth in CATALOGUE[::27]:
+        invoices = [only({**START, "prices_include_tax": include_tax}, truth)]
+        left = len(CATALOGUE) + 1
+        while True:
+            rules = fitting(observe(invoices))
+            assert truth in rules
+            assert len(rules) < left  # Otherwise the same invoice would be suggested for ever.
+            left = len(rules)
+            if left == 1:
+                break
+            search = suggest(rules, observe(invoices))
+            if search.suggestion is None:
+                assert sorted(search.missing) == others
+                # Naming it is not enough: with that figure, the search has to go on.
+                full = printed({**START, "id": "full", "prices_include_tax": include_tax}, truth)
+                again = observe([*invoices, full])
+                assert suggest(fitting(again), again).suggestion or len(fitting(again)) == 1
+                break
+            assert search.missing == ()
+            assert search.suggestion.figures == (figure,)
+            assert len(search.suggestion.outcomes) > 1
+            left_by_figure = dict(search.suggestion.outcomes)
+            invoices.append(only({"id": str(left), **_invoice_json(search.suggestion.invoice)}, truth))
+            value = int(invoices[-1]["printed"][figure].replace(".", ""))
+            assert set(left_by_figure[(value,)]) == set(fitting(observe(invoices)))
+        ends.add(len(rules) == 1)
+    assert ends == {True} if settled else False in ends
+
+
+def test_a_figure_that_only_some_invoices_print_is_the_second_choice():
+    lines = [{"quantity": "3", "unit_price": "1.15", "tax_rate": "20"}]
+    invoice = {"prices_include_tax": True, "lines": lines}
+    observations = observe(
+        [
+            {**invoice, "id": "a", "printed": {"total": "3.45", "tax": "0.58"}},
+            {**invoice, "id": "b", "printed": {"total": "3.45"}},
+        ]
+    )
+    assert suggest(CATALOGUE, observations).suggestion.figures == ("total",)
+    # These two differ only in the tax, so the total cannot help.
+    pair = [
+        r
+        for r in CATALOGUE
+        if r.id in ("tax:line/up amounts:line/half_up", "tax:line/down amounts:line/half_up")
+    ]
+    assert suggest(pair, observations).suggestion.figures == ("tax", "total")
+
+
 @pytest.mark.parametrize("decimals", [0, 3])
 def test_suggestions_work_in_other_currencies(remembered, decimals):
     start = {**START, "prices_include_tax": False, "lines": [{**START["lines"][0], "unit_price": "100"}]}
@@ -133,7 +195,9 @@ def test_order_of_lines_and_invoices_does_not_matter(remembered):
 
 def test_suggestion_first_stays_within_what_the_invoices_have():
     lines = [{"quantity": "1", "unit_price": "1.00", "tax_rate": "20"}]
-    observations = observe([{"prices_include_tax": False, "lines": lines, "printed": {"net": "1.00"}}])
+    observations = observe(
+        [{"prices_include_tax": False, "lines": lines, "printed": {"net": "1.00", "tax": "0.20"}}]
+    )
     by_step = [rule for rule in CATALOGUE if rule.id.startswith(("tax:line/half_up", "tax:rate/half_up"))]
     same_amounts = [rule for rule in by_step if rule.id.endswith("amounts:exact/half_up")]
     near = suggest(same_amounts, observations).suggestion
@@ -149,7 +213,9 @@ def test_suggestion_first_stays_within_what_the_invoices_have():
 def test_many_known_rates_still_allow_two_lines_with_one_rate():
     """ "Per line" and "per rate" differ only when two lines share a rate."""
     lines = [{"quantity": "1", "unit_price": "1.00", "tax_rate": rate} for rate in ("5", "8", "19", "20")]
-    observations = observe([{"prices_include_tax": False, "lines": lines, "printed": {"net": "4.00"}}])
+    observations = observe(
+        [{"prices_include_tax": False, "lines": lines, "printed": {"net": "4.00", "tax": "0.52"}}]
+    )
     names = ("tax:line/half_up amounts:exact/half_up", "tax:rate/half_up amounts:exact/half_up")
     found = suggest([rule for rule in CATALOGUE if rule.id in names], observations).suggestion
     assert found is not None
@@ -161,7 +227,9 @@ def test_many_rates_do_not_make_the_search_longer():
         lines = [
             {"quantity": "1", "unit_price": "1.00", "tax_rate": str(n / 10)} for n in range(1, count + 1)
         ]
-        invoices = [{"prices_include_tax": False, "lines": lines, "printed": {"net": f"{count}.00"}}]
+        invoices = [
+            {"prices_include_tax": False, "lines": lines, "printed": {"net": f"{count}.00", "tax": "1"}}
+        ]
         observations = observe(invoices)
         return suggest(CATALOGUE[:1], observations).tried
 
@@ -171,7 +239,9 @@ def test_many_rates_do_not_make_the_search_longer():
 def test_the_search_uses_the_most_frequent_rates():
     rates = [str(n) for n in range(1, 21)] + ["19"] * 2
     lines = [{"quantity": "1", "unit_price": "1.00", "tax_rate": rate} for rate in rates]
-    observations = observe([{"prices_include_tax": False, "lines": lines, "printed": {"net": "22.00"}}])
+    observations = observe(
+        [{"prices_include_tax": False, "lines": lines, "printed": {"net": "22.00", "tax": "2.48"}}]
+    )
     found = suggest(CATALOGUE, observations).suggestion
     assert {line.tax_rate for line in found.invoice.lines} <= {1, 2, 3, 4, 5, 6, 7, 19}
 

@@ -18,6 +18,8 @@ A rule is one choice from each table below: 216 rules in all. Each choice has a 
 
 The sum is rounded once more at the end, which matters for quantities such as 0.5. `line_tenth` exists only with `down`, and the two `half` steps only with the three modes to the nearest. After these three the sum is rounded down, as UK VAT Notice 700 describes. `unit_half` never rounds the tax of a taxed unit to nil.
 
+Tax per unit starts from the amount of the line after its discount, divided by the quantity. That amount is not rounded first, even if the rule rounds line amounts. Only `unit` in the table for amounts changes it, because it rounds the price itself.
+
 Two gaps in paragraph 17.5.2 of that notice, on VAT per unit:
 
 - It also allows three decimals of a pound: 0.0024 pounds become 0.002. No rule here does that.
@@ -32,7 +34,7 @@ Two gaps in paragraph 17.5.2 of that notice, on VAT per unit:
 | `discount` | the discount is rounded, then each line |
 | `unit` | the unit price after a percentage discount is rounded |
 
-`discount` follows the Peppol limit of two decimals for both the allowance and the line; the order of the two roundings is this project's reading. For `unit`, the source rounds the unit price; taking a percentage discount off first is also a reading. The sum is rounded once more at the end. The mode for amounts can differ from the mode for tax. It is one of `half_up`, `half_even`.
+`discount` follows the Peppol limit of two decimals for both the allowance and the line; the order of the two roundings is this project's reading. For `unit`, the source rounds the unit price; taking a percentage discount off first is also a reading. The sum is rounded once more at the end, in the mode for amounts, also for `exact`. That mode can differ from the mode for tax. It is one of `half_up`, `half_even`.
 
 ## Modes
 

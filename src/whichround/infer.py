@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import chain
 
-from whichround.invoice import Invoice, Line, Observation
+from whichround.invoice import FIGURES, Invoice, Line, Observation
 from whichround.rules import CATALOGUE, SOURCES, Rule, Source, lines_are_whole, results, unit_tax_becomes_nil
 
 EXTRA_RATES = tuple(Fraction(rate) for rate in (5, 10, 12, 20, 25))
@@ -55,8 +55,10 @@ def consistent_sources(rules: Sequence[Rule], observations: Sequence[Observation
 @dataclass(frozen=True)
 class Suggestion:
     invoice: Invoice
-    # Each possible result (net, tax, total) with the rules that lead to it.
-    outcomes: tuple[tuple[tuple[int, int, int], tuple[Rule, ...]], ...]
+    # The printed figures that the invoice was chosen by.
+    figures: tuple[str, ...]
+    # Each possible result, one number for each of these figures, with the rules that lead to it.
+    outcomes: tuple[tuple[tuple[int, ...], tuple[Rule, ...]], ...]
     adds_discount: bool
     adds_rate: bool
 
@@ -67,6 +69,9 @@ class Search:
     # How many invoices were tried without anything that the given invoices lack.
     tried_similar: int
     tried: int
+    # The figures the search was judged by, and those that could help although no invoice shows them.
+    figures: tuple[str, ...]
+    missing: tuple[str, ...] = ()
 
 
 def _invoices(
@@ -101,15 +106,28 @@ def _invoices(
             yield Invoice(tuple(sorted(lines)), include_tax, decimals)
 
 
-def _best(rules: Sequence[Rule], invoices: Iterator[Invoice]) -> tuple[Invoice | None, int]:
+def _groups(
+    invoice: Invoice, rules: Sequence[Rule], figures: Sequence[str]
+) -> dict[tuple[int, ...], list[Rule]]:
+    """The rules that give the same result in these figures. The others would not be seen on paper."""
+    places = [FIGURES.index(name) for name in figures]
+    groups: defaultdict[tuple[int, ...], list[Rule]] = defaultdict(list)
+    for rule, totals in results(invoice, rules).items():
+        groups[tuple(totals[place] for place in places)].append(rule)
+    return groups
+
+
+def _best(
+    rules: Sequence[Rule], invoices: Iterator[Invoice], figures: Sequence[str]
+) -> tuple[Invoice | None, int]:
     """The invoice whose largest group of rules with equal results is smallest."""
     best: Invoice | None = None
     best_score = (len(rules), -1)
     tried = 0
     for invoice in invoices:
         tried += 1
-        groups = Counter(results(invoice, rules).values())
-        score = (max(groups.values()), -len(groups))
+        groups = _groups(invoice, rules, figures)
+        score = (max(map(len, groups.values())), -len(groups))
         if score < best_score:
             best, best_score = invoice, score
             if len(groups) == len(rules):
@@ -118,6 +136,21 @@ def _best(rules: Sequence[Rule], invoices: Iterator[Invoice]) -> tuple[Invoice |
 
 
 def suggest(rules: Sequence[Rule], observations: Sequence[Observation]) -> Search:
+    """Looks for an invoice that separates the rules by what the given invoices print."""
+    printed = [frozenset(o.printed.figures()) for o in observations]
+    # What every invoice prints comes first. A figure that only some print is the second choice.
+    for shown in dict.fromkeys((frozenset.intersection(*printed), frozenset.union(*printed))):
+        if shown:
+            search = _search(rules, observations, tuple(sorted(shown)))
+            if search.suggestion:
+                return search
+    # Two figures give the third, so a figure can only be missing if there is just one.
+    if len(shown) == 1 and _search(rules, observations, FIGURES).suggestion:
+        return replace(search, missing=tuple(name for name in FIGURES if name not in shown))
+    return search
+
+
+def _search(rules: Sequence[Rule], observations: Sequence[Observation], figures: tuple[str, ...]) -> Search:
     """Looks first for an invoice that needs nothing the given invoices do not already have."""
     lines = [line for o in observations for line in o.invoice.lines]
     times = Counter(line.tax_rate for line in lines if line.tax_rate)
@@ -138,19 +171,18 @@ def suggest(rules: Sequence[Rule], observations: Sequence[Observation]) -> Searc
     tried = similar = 0
     for level, (rates, discounts, adds_discount, adds_rate) in enumerate(levels):
         pools = [_invoices(rates, discounts, kind, decimals) for kind in kinds]
-        invoice, count = _best(rules, chain.from_iterable(pools))
+        invoice, count = _best(rules, chain.from_iterable(pools), figures)
         tried += count
         if level == 0:
             similar = count
         if invoice:
-            groups: defaultdict[tuple[int, int, int], list[Rule]] = defaultdict(list)
-            for rule, totals in results(invoice, rules).items():
-                groups[totals].append(rule)
+            groups = _groups(invoice, rules, figures)
             outcomes = tuple((result, tuple(groups[result])) for result in sorted(groups))
             used_rates = {line.tax_rate for line in invoice.lines}
             return Search(
-                Suggestion(invoice, outcomes, adds_discount, adds_rate and not used_rates <= known),
+                Suggestion(invoice, figures, outcomes, adds_discount, adds_rate and not used_rates <= known),
                 similar,
                 tried,
+                figures,
             )
-    return Search(None, similar, tried)
+    return Search(None, similar, tried, figures)

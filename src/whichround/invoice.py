@@ -9,6 +9,7 @@ from fractions import Fraction
 from typing import Any
 
 NUMBER = re.compile(r"[0-9]{1,12}(\.[0-9]{1,8})?")
+FIGURES = ("net", "tax", "total")
 MAX_INVOICES = 1000
 MAX_LINES = 1000
 MAX_ALL_LINES = 20000
@@ -44,6 +45,9 @@ class Printed:
 
     def matches(self, totals: tuple[int, int, int]) -> bool:
         return all(p is None or p == t for p, t in zip((self.net, self.tax, self.total), totals, strict=True))
+
+    def figures(self) -> set[str]:
+        return {name for name in FIGURES if getattr(self, name) is not None}
 
 
 @dataclass(frozen=True)
@@ -109,7 +113,7 @@ def _line(value: Any, where: str) -> Line:
 
 
 def _printed(value: Any, where: str, decimals: int) -> Printed:
-    data = _object(value, where, set(), {"net", "tax", "total"})
+    data = _object(value, where, set(), set(FIGURES))
     if not data:
         raise InputError(f"{where}: give at least one of net, tax, total")
     minor = {}

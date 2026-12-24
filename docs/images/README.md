@@ -26,5 +26,5 @@ whichround examples/several.json | tail -n 11
 `social-preview.png`, 1280 x 640, the output below the title:
 
 ```sh
-whichround examples/one.json | head -n 4
+whichround examples/one.json | head -n 6
 ```

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from whichround.cli import main
+from whichround.cli import main, report
 from whichround.invoice import InputError, parse
 
 
@@ -48,6 +48,41 @@ def test_suggested_invoice_can_be_fed_back(request, tmp_path, capsys):
         main([str(path), "--json"])
         left = {rule["id"] for rule in json.loads(capsys.readouterr().out)["candidates"]}
         assert left == set(outcome["candidates"]) < before
+
+
+@pytest.mark.parametrize(
+    "figure, first, missing",
+    [("total", "3.45", ["net", "tax"]), ("tax", "0.57", ["net", "total"])],
+)
+def test_one_printed_figure_and_tax_in_the_prices(figure, first, missing):
+    """Following the suggestions always makes progress, and ends by naming what is missing."""
+    # Its tax per unit is the same whether or not the line is rounded, so the tax alone cannot tell.
+    truth = "tax:unit/half_up amounts:line/half_up"
+    given = [invoice(prices_include_tax=True, printed={figure: first})]
+    counts, texts = [], []
+    while True:
+        data, lines = report(parse(text(*given)))
+        texts.append("\n".join(lines))
+        counts.append(len(data["candidates"]))
+        assert counts == sorted(set(counts), reverse=True)  # Otherwise this would go on for ever.
+        assert truth in [rule["id"] for rule in data["candidates"]]
+        if not data["suggestion"]:
+            break
+        outcomes = data["suggestion"]["outcomes"]
+        [true] = {outcome[figure] for outcome in outcomes if truth in outcome["candidates"]}
+        given.append({**data["suggestion"]["invoice"], "printed": {figure: true}})
+    assert f"Then add the {figure} it prints to your file. The rules left would be:" in texts[0]
+    assert data["search"]["missing_figures"] == missing
+    assert f"No invoice that separates them by the printed {figure} was found" in texts[-1]
+    assert f"The {missing[0]} or the {missing[1]} could" in texts[-1]
+
+
+def test_one_rule_is_one_of_the_list(request, capsys):
+    path = str(request.config.rootpath / "examples/one.json")
+    main([path])
+    assert "Other rules, outside this list, can give the same totals." in capsys.readouterr().out
+    main([path, "--json"])
+    assert "outside this list" in json.loads(capsys.readouterr().out)["note"]
 
 
 def test_readme_shows_real_output(request, capsys, monkeypatch):
@@ -129,7 +164,14 @@ def test_a_closed_stream_ends_with_a_plain_message(request, capsys, monkeypatch,
 
 
 @pytest.mark.parametrize(
-    "arguments, code", [(["examples/one.json"], 0), (["examples/none.json"], 1), (["--rules"], 0)]
+    "arguments, code",
+    [
+        (["examples/one.json"], 0),
+        (["examples/none.json"], 1),
+        (["--rules"], 0),
+        (["--help"], 0),
+        (["--version"], 0),
+    ],
 )
 def test_a_reader_that_leaves_early_changes_nothing(request, arguments, code):
     reader, writer = os.pipe()
@@ -138,6 +180,18 @@ def test_a_reader_that_leaves_early_changes_nothing(request, arguments, code):
     done = subprocess.run(command, cwd=request.config.rootpath, stdout=writer, stderr=subprocess.PIPE)
     os.close(writer)
     assert (done.returncode, done.stderr) == (code, b"")
+
+
+@pytest.mark.parametrize("arguments", [["examples/one.json"], ["--help"]])
+def test_an_answer_that_cannot_be_written_ends_with_2(request, arguments):
+    command = [sys.executable, "-m", "whichround", *arguments]
+    with open(os.devnull, "rb") as only_for_reading:
+        done = subprocess.run(
+            command, cwd=request.config.rootpath, stdout=only_for_reading, stderr=subprocess.PIPE
+        )
+    assert done.returncode == 2
+    assert done.stderr.startswith(b"whichround: cannot write the answer: ")
+    assert done.stderr.count(b"\n") == 1
 
 
 def test_a_crash_is_not_mistaken_for_no_rule_fits(request, capsys, monkeypatch):
