@@ -61,19 +61,18 @@ def test_true_rule_always_stays(rule):
 
 @pytest.mark.parametrize("include_tax", [False, True], ids=["without tax", "with tax"])
 def test_every_pair_gets_an_invoice_that_separates_it(remembered, include_tax):
-    start = observe(
-        [{**START, "prices_include_tax": include_tax, "printed": {"net": "1.00", "total": "1.20"}}]
-    )
+    figures = {"net": "1.00", "tax": "0.20", "total": "1.20"}
+    start = observe([{**START, "prices_include_tax": include_tax, "printed": figures}])
     checked = {}
     for pair in combinations(CATALOGUE, 2):
         suggestion = suggest(pair, start).suggestion
         assert suggestion is not None, pair
         assert len(suggestion.outcomes) == 2
-        for figures, [rule] in suggestion.outcomes:
+        for expected, [rule] in suggestion.outcomes:
             key = rule, id(suggestion.invoice)
             if key not in checked:
                 checked[key] = second(rule, suggestion.invoice)
-            assert checked[key] == figures
+            assert checked[key] == expected
 
 
 @pytest.mark.parametrize("include_tax", [False, True], ids=["without tax", "with tax"])
