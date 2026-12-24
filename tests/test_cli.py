@@ -132,7 +132,8 @@ def test_no_fit_names_a_wrong_sum(tmp_path, capsys):
         (text(invoice(prices_include_tax="no")), "true or false"),
         (text(invoice(id="x"), invoice(id="x")), "same id"),
         (text(invoice(id="\u001b[2J")), "printable"),
-        ("[" * 200_000, "not valid JSON"),
+        # the id keeps the test name short enough for an environment variable on Windows
+        pytest.param("[" * 200_000, "not valid JSON", id="deep"),
     ],
 )
 def test_bad_input_is_refused(tmp_path, capsys, content, message):
