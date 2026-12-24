@@ -17,7 +17,8 @@ ruff check . && ruff format --check . && mypy
 pytest
 ```
 
-The full test suite takes one to three minutes.
+The full test suite takes two to seven minutes, depending on the Python version, and longer on a busy
+machine.
 
 ## Adding a rule
 

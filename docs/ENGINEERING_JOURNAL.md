@@ -173,6 +173,17 @@ If some invoices print more figures than others, the figures common to all come 
 that any invoice prints would bring the endless loop back for a file that starts with one complete invoice
 and goes on with totals only. The other figures are used when the common ones are not enough.
 
+The full suite after these changes, one run for each version on the same busy machine:
+
+```text
+Python 3.10: 306 passed in 990.44s (0:16:30)
+Python 3.12: 306 passed in 613.77s (0:10:13)
+Python 3.14: 306 passed in 129.67s (0:02:09)
+```
+
+The first run on 3.10 took 388.55s and the first on 3.12 153.33s. Both had 2 failures out of 306: the test
+for pairs was given two printed figures and expected three. The test was corrected, not the program.
+
 ## 7. What is not proven
 
 - Both calculations were written by the same author from the same notes.
